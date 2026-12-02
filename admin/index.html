@@ -98,6 +98,7 @@ const trataPagamentos = () => ["admin", "vendedor"].includes(eu.perfil);
 async function actualizarBadgeComp() { if (!trataPagamentos()) return 0; try { const k = await q(sb.from("comprovativos").select("id").eq("estado", "pendente")); const b = $("#badgeComp"); b.textContent = k.length; b.classList.toggle("oculto", !k.length); return k.length; } catch { return 0; } }
 async function verComprovativo(caminho) {
   const w = window.open("", "_blank"); // abre já, para o navegador não bloquear a janela
+  if (w) w.opener = null; // o ficheiro do cliente não consegue mexer nesta página (2/12/2026)
   try { const { data, error } = await sb.storage.from("comprovativos").createSignedUrl(caminho, 600); if (error) throw error; if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl; }
   catch (e) { w?.close(); alert("Não foi possível abrir o comprovativo: " + (e.message || e)); } }
 const ESTADO_COMP = { pendente: "por verificar", aceite: "aceite", recusado: "recusado" };
