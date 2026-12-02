@@ -5,4 +5,6 @@ window.CNB_CONFIG = {
   ORGANIZACAO: "Requinte Wine Restaurante",
   LOCAL: "Clube Náutico da Beira",
   FUSO: "Africa/Maputo",
+  // verificação anti-robô na página de compra (Cloudflare Turnstile, widget "Bilhetes Requinte"); chave pública
+  TURNSTILE_SITEKEY: "0x4AAAAAAGcxINgoJ88jG-D3",
 };

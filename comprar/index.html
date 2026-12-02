@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../comum.css">
 <style>
+  .anti-robo{margin:14px 0 2px;min-height:0}
   /* tema da página de compra: preto e dourado champanhe */
   :root{--azul:#7a5a1e;--azul-escuro:#3b2d12;--fundo:#0f0d0a;--borda:#e6dcc8;--texto:#1d1a15;--ouro:#d9b878;--ouro-claro:#f4e3bd;--creme:#fbf7ef;--serifa:"Playfair Display",Georgia,"Times New Roman",serif}
   body{background:#0f0d0a radial-gradient(1200px 500px at 50% -120px,#2a2216 0,#0f0d0a 70%) no-repeat}
@@ -96,6 +97,7 @@
       <div class="cx" style="margin-top:12px"><input type="checkbox" id="cTermos"><label for="cTermos" style="margin:0;font-weight:500">Li e aceito os Termos e Condições e a Política de Privacidade <b>(obrigatório)</b></label></div>
       <div class="cx"><input type="checkbox" id="cWa"><label for="cWa" style="margin:0;font-weight:500">Quero receber novidades sobre eventos por WhatsApp (opcional)</label></div>
       <div class="cx"><input type="checkbox" id="cSms"><label for="cSms" style="margin:0;font-weight:500">Quero receber por SMS (opcional)</label></div>
+      <div id="antiRobo" class="anti-robo"></div>
       <p><button class="btn grande" id="btnComprar">Reservar</button></p>
       <p id="erroForm" class="erro oculto"></p>
     </div>
@@ -107,6 +109,7 @@
   </div>
 </div>
 <script src="../config.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { C, $, $$, esc, data, hora, mt, md, param, mostrarErro, telemovelValido } from "../comum.js";
@@ -360,6 +363,28 @@ function total() {
     if (c && n === cotN) { $("#total").textContent = mt(c.total); desenharLinhas(c.itens); totalActual = Number(c.total); actualizarPag(); } }, 200);
   return s; }
 
+// verificação anti-robô (Cloudflare Turnstile): o token é trocado por um passe de uso único na função "turnstile";
+// o servidor só exige o passe quando definicoes.seguranca.turnstile_activo = true (migração 0074)
+let tsId = null, tsTentativas = 0;
+function iniciarTurnstile() {
+  if (!C.TURNSTILE_SITEKEY || tsId !== null) return;
+  if (!window.turnstile) { if (++tsTentativas < 60) setTimeout(iniciarTurnstile, 250); return; }
+  try { tsId = window.turnstile.render("#antiRobo", { sitekey: C.TURNSTILE_SITEKEY, language: "pt", theme: "light", action: "reserva" }); } catch (e) { tsId = null; }
+}
+function reiniciarTurnstile() { try { if (tsId !== null && window.turnstile) window.turnstile.reset(tsId); } catch (e) {} }
+async function obterPasse() {
+  if (!C.TURNSTILE_SITEKEY || tsId === null || !window.turnstile) return { passe: null }; // sem verificação carregada: o servidor decide
+  const token = window.turnstile.getResponse(tsId) || "";
+  if (!token) return { erro: "Aguarde uns segundos pela verificação de segurança, que aparece por cima do botão, e carregue de novo. Se aparecer uma caixa, marque-a." };
+  try {
+    const r = await fetch(`${C.SUPABASE_URL}/functions/v1/turnstile`, { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.passe) return { passe: j.passe };
+    if (j.erro === "verificacao_falhou" || j.erro === "dominio" || j.erro === "sem_token") { reiniciarTurnstile(); return { erro: "A verificação de segurança falhou. Aguarde uns segundos que ela se renove, por cima do botão, e carregue de novo." }; }
+    return { passe: null };
+  } catch (e) { return { passe: null }; }
+}
+
 $("#btnComprar").onclick = async () => {
   const erro = $("#erroForm"); erro.classList.add("oculto");
   const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([t, q]) => ({ tipo_bilhete_id: t, quantidade: q }));
@@ -380,10 +405,12 @@ $("#btnComprar").onclick = async () => {
   const pagaJa = met.modo === "comprovativo" && !!$("#fPago"); const fPago = pagaJa ? $("#fPago").files[0] : null;
   if (pagaJa && erroFicheiro(fPago)) return mostrarErro(erro, fPago ? erroFicheiro(fPago) : "Anexe o comprovativo do pagamento. Se ainda não pagou, escolha \"Reservar e pagar mais tarde\".");
   $("#btnComprar").disabled = true; const rotulo = $("#btnComprar").textContent; $("#btnComprar").textContent = "A enviar…";
+  const ps = await obterPasse();
+  if (ps.erro) { mostrarErro(erro, ps.erro); $("#btnComprar").disabled = false; $("#btnComprar").textContent = rotulo; return; }
   const meio = met.meio;
   const { data: r, error } = await sb.rpc("fn_criar_encomenda_online", { p: { evento_id: ev.id, cliente: { telemovel: $("#cTel").value, nome: $("#cNome").value.trim(), email: $("#cEmail").value.trim() },
-    itens, observacoes, codigo_promo: $("#promo").value.trim() || null, aceita_termos: true, aceita_whatsapp: $("#cWa").checked, aceita_sms: $("#cSms").checked, meio_pagamento: meio, modo_pagamento: met.modo || undefined }, p_ua: navigator.userAgent.slice(0, 200) });
-  if (error) { mostrarErro(erro, error); $("#btnComprar").disabled = false; $("#btnComprar").textContent = rotulo; return; }
+    itens, observacoes, codigo_promo: $("#promo").value.trim() || null, aceita_termos: true, aceita_whatsapp: $("#cWa").checked, aceita_sms: $("#cSms").checked, meio_pagamento: meio, modo_pagamento: met.modo || undefined, passe: ps.passe || undefined }, p_ua: navigator.userAgent.slice(0, 200) });
+  if (error) { reiniciarTurnstile(); mostrarErro(erro, error); $("#btnComprar").disabled = false; $("#btnComprar").textContent = rotulo; return; }
   let falhaEnvio = null;
   if (fPago && r.comprovativo && !r.reserva) { try { await enviarComprovativo(r.token_publico, fPago); } catch (e) { falhaEnvio = e; } }
   for (const id of ["passo1", "passo2", "passo3", "passo4", "descricao", "faq"]) $("#" + id).classList.add("oculto");
@@ -404,6 +431,7 @@ $("#btnComprar").onclick = async () => {
     $("#btnRetry").onclick = () => location.reload(); }
 };
 carregar();
+iniciarTurnstile();
 </script>
 </body>
 </html>
