@@ -23,6 +23,8 @@
   .resultado .cor{width:120px;height:28px;border-radius:14px;border:3px solid #fff;margin:6px 0}
   .resultado .mesa{font-size:2.4rem;background:rgba(255,255,255,.18);border-radius:12px;padding:4px 18px;letter-spacing:1px}
   .resultado .btn{width:100%;max-width:420px;background:#fff;color:#111827}
+  .resultado .zona{font-size:2.2rem;font-weight:900;border-radius:12px;padding:6px 22px;letter-spacing:1px;border:4px solid #fff}
+  .resultado .zona-vip{background:#fff;color:#b91c1c}.resultado .zona-normal{background:#1d4ed8;color:#fff}
   .estado{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:700}
   .on{background:#14532d;color:#bbf7d0}.off{background:#7f1d1d;color:#fecaca}
   .contadores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.contadores div{background:#0f172a;border-radius:10px;padding:10px;text-align:center}.contadores b{display:block;font-size:1.6rem}
@@ -223,7 +225,7 @@ async function validarOffline(codigo, agora) {
   const b = m.bilhetes.find((x) => porId ? x.id === porId : (x.h === h || x.hc === hc));
   if (!b) return { resultado: "nao_encontrado" };
   const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
-  const info = { bilhete_id: b.id, codigo: porId || c.length > 10 ? "" : c.toUpperCase(), portador: b.portador, tipo: t.nome, cor: t.cor, cor_hex: t.cor_hex, instrucao: t.instrucao, convite_tipo: b.convite_tipo, convidado_por: b.convidado_por, utilizado_em: b.utilizado_em, utilizado_porta: b.utilizado_porta, mesa: b.mesa || null };
+  const info = { bilhete_id: b.id, codigo: porId || c.length > 10 ? "" : c.toUpperCase(), portador: b.portador, tipo: t.nome, cor: t.cor, cor_hex: t.cor_hex, instrucao: t.instrucao, convite_tipo: b.convite_tipo, convidado_por: b.convidado_por, utilizado_em: b.utilizado_em, utilizado_porta: b.utilizado_porta, mesa: b.mesa || null, zona: zonaDe(t), acesso_cruzado: String(b.tipo_id).startsWith("cruzado-") };
   let res = "ok";
   if (b.estado === "utilizado") res = "ja_usado"; else if (!b.paga) res = "por_pagar";
   if (res === "ok") { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta + " (offline)"; }
@@ -231,6 +233,10 @@ async function validarOffline(codigo, agora) {
   guardar(); actualizarLigacao();
   return { ...info, resultado: res, offline: true };
 }
+// zona do bilhete (Réveillon na rampa): vem do servidor ou, sem rede, do tipo na lista local
+function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruzado-(vip|normal)$/.test(t.id || "")) return t.id.slice(8);
+  const i = (t.instrucao || "").toLowerCase(); return i.startsWith("zona vip") ? "vip" : i.startsWith("zona normal") ? "normal" : null; }
+function linhaZona(r) { return r.zona ? [{ t: r.zona === "vip" ? "ZONA VIP" : "ZONA NORMAL", c: "zona zona-" + r.zona }] : []; }
 function apresentarValidacao(r) {
   const nomeInst = r.instrucao ? `<div class="tipo">${r.instrucao}</div>` : "";
   const off = r.offline ? `<div class="pequeno">registado sem rede</div>` : "";
@@ -239,13 +245,14 @@ function apresentarValidacao(r) {
       estado.ultimoBilhete = r;
       const esp = r.convite_tipo === "convite_especial", conv = r.convite_tipo === "convite";
       const titulo = esp ? "★ CONVITE ESPECIAL" : conv ? "CONVITE" : "VÁLIDO";
-      mostrarResultado(esp ? "esp" : "ok", titulo, [{ t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `MESA ${r.mesa}`, c: "nome mesa" }] : []), { t: `${r.tipo} · pulseira ${r.cor}`, c: "tipo" }, ...(conv || esp ? [{ t: `Convidado por ${r.convidado_por || "—"}` }] : [])],
+      mostrarResultado(esp ? "esp" : "ok", titulo, [...linhaZona(r), { t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `MESA ${r.mesa}`, c: "nome mesa" }] : []), { t: `${r.tipo} · pulseira ${r.cor}`, c: "tipo" }, ...(conv || esp ? [{ t: `Convidado por ${r.convidado_por || "—"}` }] : [])],
         r.cor_hex, nomeInst + off + `<div id="nfcPasso" class="pulsar" style="margin-top:12px">Agora aproxime a pulseira ${r.cor}…</div><p class="linha" style="width:100%;max-width:420px"><input id="uidLigar" placeholder="UID manual"><button class="btn" style="width:auto" id="btnLigarManual">Ligar</button></p>`);
       $("#btnLigarManual").onclick = () => ligarPulseira($("#uidLigar").value);
       estado.modoNfc = "ligar"; iniciarNfc(); break; }
-    case "ja_usado": mostrarResultado("nao", "JÁ UTILIZADO", [{ t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `Mesa ${r.mesa}`, c: "tipo" }] : []), { t: `Entrou às ${r.utilizado_em ? new Date(r.utilizado_em).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "?"} · ${r.utilizado_porta || ""}`, c: "tipo" }], r.cor_hex, off); break;
+    case "ja_usado": mostrarResultado("nao", "JÁ UTILIZADO", [...linhaZona(r), { t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `Mesa ${r.mesa}`, c: "tipo" }] : []), { t: `Entrou às ${r.utilizado_em ? new Date(r.utilizado_em).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "?"} · ${r.utilizado_porta || ""}`, c: "tipo" }], r.cor_hex, off); break;
     case "anulado": mostrarResultado("nao", "ANULADO", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete reemitido, transferido ou cancelado", c: "tipo" }]); break;
     case "por_pagar": mostrarResultado("nao", "POR PAGAR", [{ t: r.portador || "", c: "nome" }, { t: "A encomenda não está paga", c: "tipo" }]); break;
+    case "sem_acesso_menor": mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]); break;
     case "outro_evento": mostrarResultado("nao", "OUTRO EVENTO", [{ t: "Este bilhete não é deste evento", c: "tipo" }]); break;
     case "sem_lista": mostrarResultado("aviso", "SEM REDE E SEM LISTA", [{ t: "Descarregue a lista de bilhetes quando houver rede", c: "tipo" }]); break;
     default: mostrarResultado("nao", "NÃO ENCONTRADO", [{ t: "Código não existe", c: "tipo" }]);

@@ -39,7 +39,7 @@
   </section>
 
   <nav id="nav" class="oculto">
-    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#definicoes">Definições</a>
+    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#definicoes">Definições</a>
   </nav>
   <div id="app"></div>
 </div>
@@ -56,7 +56,7 @@ const app = $("#app");
 // páginas por perfil (o servidor verifica sempre as permissões; isto só simplifica o menu)
 const PAGINAS = {
   admin: null,
-  vendedor: ["painel", "vendas", "whatsapp", "convites", "clientes", "pulseiras"],
+  vendedor: ["painel", "vendas", "caixa", "whatsapp", "convites", "clientes", "pulseiras"],
   comunicacao: ["painel", "whatsapp", "clientes", "campanhas", "mensagens", "relatorios"],
   porta: ["painel", "vendas", "pulseiras"],
 };
@@ -81,7 +81,7 @@ async function arranque() {
 window.addEventListener("hashchange", rota);
 async function rota() { if (!eu) return; const r = location.hash.replace("#", "").split("/"); $$("#nav a").forEach((a) => a.classList.toggle("act", a.getAttribute("href") === "#" + r[0]));
   app.innerHTML = "<p class='mudo'>A carregar…</p>";
-  const paginas = { painel, eventos, vendas, whatsapp, convites, clientes, campanhas, mensagens, relatorios, pulseiras, definicoes };
+  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, clientes, campanhas, mensagens, relatorios, pulseiras, definicoes };
   const f = paginas[r[0]] && podeVer(r[0]) ? paginas[r[0]] : painel;
   try { await f(r.slice(1)); }
   catch (e) { app.innerHTML = `<div class="erro">${esc(e.message || e)}</div>`; } }
@@ -92,7 +92,7 @@ const textoEscaloes = (escaloes, base) => { const e = (escaloes || []).slice().s
   return "Em grupo: " + [`até ${e[0].min - 1}, ${mt(base)}`, ...e.map((x, i) => `${x.min}${e[i + 1] ? " a " + (e[i + 1].min - 1) : " ou mais"}, ${mt(x.preco)}`)].join("; ") + " por pessoa"; };
 const fmtTel = (t) => String(t || "").replace(/^\+258(\d{2})(\d{3})(\d{4})$/, "+258 $1 $2 $3");
 const urlWa = (numero, texto) => `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
-async function actualizarBadge() { actualizarBadgeComp(); try { const n = await rpc("fn_whatsapp_contar"); const b = $("#badgeWa"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
+async function actualizarBadge() { actualizarBadgeComp(); actualizarBadgeLoy(); try { const n = await rpc("fn_whatsapp_contar"); const b = $("#badgeWa"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 // comprovativos de transferência (ou M-Pesa) enviados pelos clientes e ainda por verificar
 const trataPagamentos = () => ["admin", "vendedor"].includes(eu.perfil);
 async function actualizarBadgeComp() { if (!trataPagamentos()) return 0; try { const k = await q(sb.from("comprovativos").select("id").eq("estado", "pendente")); const b = $("#badgeComp"); b.textContent = k.length; b.classList.toggle("oculto", !k.length); return k.length; } catch { return 0; } }
@@ -139,6 +139,54 @@ async function whatsapp() {
 }
 
 // ---------- utilitários ----------
+// ---------- Caixa: passagem a VIP (Réveillon na rampa) e vendas por registar no Loyverse ----------
+const MEIOS_CAIXA = [["numerario", "Numerário"], ["pos_bancario", "POS (cartão)"], ["mpesa", "M-Pesa"], ["emola", "e-Mola"], ["mkesh", "mKesh"], ["transferencia", "Transferência"]];
+const NOME_MEIO = Object.fromEntries([...MEIOS_CAIXA, ["convite", "Convite"]]);
+async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
+  try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
+async function caixa() {
+  app.innerHTML = `<div class="topo"><h1>Caixa</h1></div>
+  <div class="cartao"><h2>Passagem a VIP (Réveillon na rampa)</h2>
+    <p class="mudo pequeno">Para quem tem bilhete de adulto do jantar e quer passar da zona normal à zona VIP. Cobra-se a diferença do lote em vigor e o mesmo bilhete fica VIP. Os bilhetes de jovem e de criança não entram na rampa.</p>
+    <div class="linha"><input id="vipCod" placeholder="Código do bilhete (ex.: SD8VF3D7)" style="flex:1;text-transform:uppercase"><button class="btn" id="vipVer">Procurar</button></div>
+    <div id="vipRes"></div></div>
+  <div class="cartao trocar"><h2>Por registar no Loyverse</h2>
+    <p class="mudo pequeno">Vendas e passagens a VIP já confirmadas aqui que ainda não foram lançadas no POS. Lance cada uma no Loyverse (escreva "rev" no POS) e carregue em "Registado". As vendas feitas no próprio POS também aparecem: basta marcá-las.</p>
+    <div id="loyLista"><p class="mudo">A carregar…</p></div></div>`;
+  $("#vipVer").onclick = vipProcurar; $("#vipCod").addEventListener("keydown", (e) => { if (e.key === "Enter") vipProcurar(); });
+  await loyListar();
+}
+async function vipProcurar() {
+  const cod = $("#vipCod").value.trim(); const box = $("#vipRes"); if (cod.length < 6) return;
+  box.innerHTML = "<p class='mudo'>A procurar…</p>";
+  let r; try { r = await rpc("fn_passagem_vip_ver", { p_codigo: cod }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  const quem = `<p><b>${esc(r.portador || r.cliente || "")}</b> <span class="mudo pequeno">${esc(r.codigo || "")} ${esc(fmtTel(r.telemovel || ""))}</span><br>${esc(r.tipo || "")}</p>`;
+  const avisos = { nao_encontrado: "Bilhete não encontrado. Confirme o código.", menor: "Bilhete de jovem ou criança do jantar: não entra na rampa (só maiores de 18 anos).", sem_acesso: "Este bilhete não é do jantar do Réveillon.",
+    anulado: "Bilhete anulado.", por_pagar: "O bilhete do jantar ainda não está pago. Confirme primeiro o pagamento do jantar.", ja_vip: `Este bilhete já passou a VIP${r.vip_em ? " em " + data(r.vip_em) : ""}${r.vip_valor ? " (" + mt(r.vip_valor) + ")" : ""}.` };
+  if (r.resultado !== "ok") { box.innerHTML = (r.resultado === "nao_encontrado" ? "" : quem) + `<p class="${r.resultado === "ja_vip" ? "" : "erro"}">${avisos[r.resultado] || r.resultado}</p>`; return; }
+  box.innerHTML = quem + `<p style="font-size:1.4rem">A cobrar: <b>${mt(r.valor)}</b></p>
+    <div class="linha"><select id="vipMeio" style="width:auto">${MEIOS_CAIXA.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+    <input id="vipRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><button class="btn" id="vipOk">Recebi ${mt(r.valor)}: passar a VIP</button></div><p id="vipMsg" class="oculto"></p>`;
+  $("#vipOk").onclick = async () => { const meio = $("#vipMeio").value, ref = $("#vipRef").value.trim();
+    if (meio !== "numerario" && !ref) { $("#vipMsg").textContent = "Indique a referência do pagamento."; $("#vipMsg").className = "erro"; return; }
+    if (!confirm(`Confirmar que recebeu ${mt(r.valor)} (${NOME_MEIO[meio]}) e passar este bilhete a VIP?`)) return;
+    $("#vipOk").disabled = true;
+    try { await rpc("fn_passagem_vip", { p_bilhete: r.bilhete_id, p_valor: Number(r.valor), p_meio: meio, p_referencia: ref || null });
+      box.innerHTML = quem.replace(esc(r.tipo || ""), "Bilhete do jantar: zona VIP") + `<p class="ok"><b>Feito.</b> O bilhete passou a VIP. Lance agora no Loyverse: Reveillon Praia, variação Passagem VIP (${mt(r.valor)}).</p>`;
+      $("#vipCod").value = ""; loyListar(); actualizarBadgeLoy();
+    } catch (e) { $("#vipOk").disabled = false; $("#vipMsg").textContent = e.message; $("#vipMsg").className = "erro"; } };
+}
+async function loyListar() {
+  const box = $("#loyLista"); let r; try { r = await rpc("fn_loyverse_pendentes"); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  const itens = (e) => (e.itens || []).map((i) => `${i.quantidade} x ${esc(i.tipo)} (${mt(i.preco)})`).join("<br>");
+  const lv = r.vendas.map((e) => `<tr><td class="pequeno">${data(e.pago_em)}<br><span class="mudo">${esc(e.evento)}</span></td><td><b>${esc(e.cliente)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.telemovel))}</span></td><td class="pequeno">${itens(e)}</td><td><b>${mt(e.total)}</b><br><span class="mudo pequeno">${esc(NOME_MEIO[e.meio] || e.meio || "")}${e.referencia ? " " + esc(e.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="venda" data-id="${e.id}">Registado</button></td></tr>`);
+  const lp = r.passagens_vip.map((x) => `<tr><td class="pequeno">${data(x.pago_em)}<br><span class="mudo">${esc(x.evento)}</span></td><td><b>${esc(x.portador || x.cliente || "")}</b><br><span class="mudo pequeno">${esc(x.codigo)}, por ${esc(x.por || "")}</span></td><td class="pequeno">Passagem VIP</td><td><b>${mt(x.valor)}</b><br><span class="mudo pequeno">${esc(NOME_MEIO[x.meio] || x.meio || "")}${x.referencia ? " " + esc(x.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="passagem_vip" data-id="${x.id}">Registado</button></td></tr>`);
+  box.innerHTML = lv.length + lp.length ? `<table><tr><th>Pago</th><th>Cliente</th><th>O que lançar</th><th>Valor</th><th></th></tr>${[...lp, ...lv].join("")}</table>` : `<p class="mudo">Nada por registar.</p>`;
+  $$("[data-loy]").forEach((b) => b.onclick = async () => { b.disabled = true;
+    try { await rpc("fn_marcar_loyverse", { p_tipo: b.dataset.loy, p_id: b.dataset.id }); b.closest("tr").remove(); actualizarBadgeLoy(); if (!$("#loyLista tr td")) box.innerHTML = `<p class="mudo">Nada por registar.</p>`; }
+    catch (e) { b.disabled = false; alert(e.message); } });
+}
+
 async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
 async function q(builder) { const { data, error } = await builder; if (error) throw new Error(error.message); return data; }
 function dialogo(html, onOpen) { $("#dlgCorpo").innerHTML = html + `<p class="linha" style="justify-content:flex-end"><button class="btn sec" id="dlgFechar">Fechar</button></p>`; $("#dlg").showModal(); $("#dlgFechar").onclick = () => $("#dlg").close(); onOpen?.(); }

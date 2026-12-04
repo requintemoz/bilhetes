@@ -31,6 +31,7 @@
       <div id="qr"></div>
       <div class="cod" id="codigo"></div>
       <div class="mudo pequeno centro">Apresente este QR à entrada. Bilhete pessoal, de entrada única.</div>
+      <div class="pequeno centro oculto" id="nota" style="margin-top:10px;max-width:320px"></div>
     </div>
   </div>
   <div class="naoimprimir centro col" id="accoes" style="max-width:420px;margin:0 auto">
@@ -58,6 +59,7 @@ else {
     e.className = "selo " + ({ valido: "valido", utilizado: "usado", anulado: "usado", por_pagar: "pend" }[b.estado] || "");
     const QR = (await import("https://esm.sh/qrcode@1.5.4")).default;
     const canvas = document.createElement("canvas"); await QR.toCanvas(canvas, location.href.split("#")[0], { width: 240, margin: 1 }); $("#qr").appendChild(canvas);
+    if (b.nota) { $("#nota").textContent = b.nota; $("#nota").classList.remove("oculto"); }
     if (b.imagem_url) { $("#imgLink").href = b.imagem_url; $("#imgLink").classList.remove("oculto"); }
     $("#bilhete").classList.remove("oculto"); document.title = `Bilhete · ${b.evento}`;
   }
