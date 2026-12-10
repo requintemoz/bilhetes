@@ -299,6 +299,7 @@ async function vendas([evId]) {
   <div class="cartao"><h2>Nova venda</h2><div class="grelha">
     <div>${campo("vTel", "Telemóvel do cliente (WhatsApp)", "tel", "", 'placeholder="84 123 4567"')}${campo("vNome", "Nome", "text")}${campo("vEmail", "Email (opcional)", "email")}</div>
     <div><label>Bilhetes</label>${precos.map((p) => `<div class="linha"><span style="flex:1">${esc(p.nome)} · ${mt(p.preco)} <span class="mudo pequeno">${esc(p.lote || "")} · ${p.venda_aberta === false ? "venda fechada" : p.disponivel + " disp."}</span>${p.escaloes?.length ? `<br><span class="mudo pequeno">${textoEscaloes(p.escaloes, p.preco)}</span>` : ""}</span><input type="number" min="0" max="50" value="0" data-tipo="${p.tipo_bilhete_id}" style="width:80px" ${p.venda_aberta === false ? "disabled" : ""}></div>`).join("")}
+      <div id="vSocioBox" class="oculto">${campo("vSocio", "Número de sócio do Clube Náutico", "text", "", 'placeholder="confirme o cartão e as quotas em dia"')}</div>
       <p class="pequeno">Total: <b id="vTotal">0 MT</b><br><span id="vDetalhe" class="mudo"></span></p>
       <label>Entrega</label><select id="vEntrega"><option value="whatsapp">WhatsApp</option><option value="impressao">O cliente imprime</option><option value="levantamento">Levanta no CNB</option></select>${campo("vPromo", "Código promocional", "text")}</div>
     <div><label>Pagamento</label>
@@ -312,7 +313,8 @@ async function vendas([evId]) {
   ${temMesas ? `<p class="mudo pequeno">As encomendas pagas aparecem na <a href="../mesas/" target="_blank">planta das mesas</a> como grupos por sentar.</p>` : ""}</div>`;
   $("#selEv").onchange = () => location.hash = "#vendas/" + $("#selEv").value;
   let cotT = null;
-  const totalForm = () => { clearTimeout(cotT); cotT = setTimeout(async () => {
+  const temSocio = () => $$("[data-tipo]").some((i) => Number(i.value || 0) > 0 && precos.find((p) => p.tipo_bilhete_id === i.dataset.tipo)?.so_balcao);
+  const totalForm = () => { $("#vSocioBox").classList.toggle("oculto", !temSocio()); clearTimeout(cotT); cotT = setTimeout(async () => {
     const itens = $$("[data-tipo]").map((i) => ({ tipo_bilhete_id: i.dataset.tipo, quantidade: Number(i.value || 0) })).filter((i) => i.quantidade > 0);
     if (!itens.length) { $("#vTotal").textContent = mt(0); $("#vDetalhe").textContent = ""; return; }
     try { const c = await rpc("fn_cotar_encomenda", { p_evento: evId, p_itens: itens, p_telemovel: v("vTel") || null }); $("#vTotal").textContent = mt(c.total); $("#vDetalhe").textContent = c.itens.map((x) => `${x.quantidade}× ${x.nome} a ${mt(x.preco_unitario)}`).join(", "); }
@@ -326,11 +328,12 @@ async function vendas([evId]) {
     if (!v("vTel") || !v("vNome")) return mostrarErro($("#vMsg"), "Indique o telemóvel e o nome do cliente.");
     if (!itens.length) return mostrarErro($("#vMsg"), "Escolha pelo menos um bilhete.");
     if (pago === null) return mostrarErro($("#vMsg"), "Indique se o cliente já pagou.");
+    if (temSocio() && !v("vSocio")) return mostrarErro($("#vMsg"), "Preço de sócio: escreva o número de sócio do Clube Náutico, depois de ver o cartão e as quotas em dia.");
     if (pago && precisaRef(v("vMeio")) && !v("vRef")) return mostrarErro($("#vMsg"), "Escreva a referência que vem no comprovativo.");
     $("#btnVender").disabled = true;
     let r = null;
     try {
-      r = await rpc("fn_criar_encomenda", { p: { evento_id: evId, cliente: { telemovel: v("vTel"), nome: v("vNome"), email: v("vEmail") }, itens, canal: "assistida", entrega: v("vEntrega"), codigo_promo: v("vPromo") || null, observacoes: v("vObs") } });
+      r = await rpc("fn_criar_encomenda", { p: { evento_id: evId, cliente: { telemovel: v("vTel"), nome: v("vNome"), email: v("vEmail") }, itens, canal: "assistida", entrega: v("vEntrega"), codigo_promo: v("vPromo") || null, observacoes: v("vObs"), socio_numero: temSocio() ? v("vSocio") : null } });
       if (pago) await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: v("vMeio"), p_referencia: v("vRef") || null, p_documento_fiscal: null });
     } catch (e) {
       $("#btnVender").disabled = false;
@@ -341,7 +344,7 @@ async function vendas([evId]) {
     depoisDeAccao(r.encomenda_id, null);
   };
   const desenhar = (f) => { const linhas = enc.filter((e) => !f || (f === "minhas" ? e.criado_por === eu.id : f === "verificar" ? e.estado === "reservada" && (e.comprovativos || []).some((k) => k.estado === "pendente") : e.estado === f));
-    $("#tabEnc").innerHTML = `<tr><th>Quando</th><th>Cliente</th><th>Bilhetes</th><th>Total</th><th>Estado</th><th>Entrega</th>${temMesas ? "<th>Mesa</th>" : ""}<th></th></tr>` + (linhas.map((e) => `<tr><td class="pequeno">${data(e.criado_em)}<br><span class="mudo">${e.canal === "online" ? "online" : "vendido por " + esc(e.vendedor?.nome || "—")}${e.vendedor?.perfil === "promotor" ? " (promotor)" : ""}</span></td><td><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.cliente?.telemovel))}</span>${e.observacoes ? `<br><span class="mudo pequeno">${esc(e.observacoes)}</span>` : ""}</td>
+    $("#tabEnc").innerHTML = `<tr><th>Quando</th><th>Cliente</th><th>Bilhetes</th><th>Total</th><th>Estado</th><th>Entrega</th>${temMesas ? "<th>Mesa</th>" : ""}<th></th></tr>` + (linhas.map((e) => `<tr><td class="pequeno">${data(e.criado_em)}<br><span class="mudo">${e.canal === "online" ? "online" : "vendido por " + esc(e.vendedor?.nome || "—")}${e.vendedor?.perfil === "promotor" ? " (promotor)" : ""}</span></td><td><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.cliente?.telemovel))}</span>${e.socio_numero ? `<br><span class="pequeno">Sócio n.º ${esc(e.socio_numero)}</span>` : ""}${e.observacoes ? `<br><span class="mudo pequeno">${esc(e.observacoes)}</span>` : ""}</td>
     <td class="pequeno">${(e.itens || []).map((i) => `${i.quantidade}× ${esc(i.tipo?.nome)}`).join(", ")}${e.bilhetes?.length ? "<br>" + e.bilhetes.map((b) => `<a href="../b/?t=${b.token}" target="_blank" class="${b.estado === "anulado" ? "estado-anulado" : ""}">${b.codigo_curto}</a>`).join(" ") : ""}</td>
     <td>${mt(e.total)}${e.meio_pagamento ? `<br><span class="mudo pequeno">${esc(MEIO_NOME[e.meio_pagamento] || e.meio_pagamento)} ${esc(e.referencia_pagamento || "")}${e.confirmou?.nome ? `<br>confirmado por ${esc(e.confirmou.nome)}` : ""}</span>` : ""}</td><td><span class="estado-${e.estado}">${e.estado}</span><br><span class="mudo pequeno">${e.termos_aceites_em ? "termos ✔" : "termos por aceitar"}</span>${htmlComps(e)}</td><td>${e.entrega}${e.levantado_em ? "<br><span class='mudo pequeno'>levantado</span>" : ""}</td>${temMesas ? `<td>${mesaDe(e)}</td>` : ""}
     <td class="acc">${e.estado === "reservada" ? `<button class="btn" data-pagar="${e.id}">Confirmar pagamento</button>` : ""}${["reservada", "paga"].includes(e.estado) && !String(e.cliente?.telemovel || "").startsWith("+000") ? `<button class="btn verde" data-wa="${e.id}">WhatsApp</button>` : ""}${e.estado === "paga" && e.entrega === "levantamento" && !e.levantado_em ? `<button class="btn sec" data-levantar="${e.id}">Levantado</button>` : ""}${e.bilhetes?.some((b) => b.estado === "emitido") ? `<button class="btn sec" data-bilhetes="${e.id}">Bilhetes</button>` : ""}<button class="btn sec" data-termos="${e.token_publico}">Ligação termos</button>${["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-cancelar="${e.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mudo">Sem vendas.</td></tr>`);
