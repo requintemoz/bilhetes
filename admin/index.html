@@ -140,8 +140,15 @@ async function whatsapp() {
 
 // ---------- utilitários ----------
 // ---------- Caixa: passagem a VIP (Réveillon na rampa) e vendas por registar no Loyverse ----------
-const MEIOS_CAIXA = [["numerario", "Numerário"], ["pos_bancario", "POS (cartão)"], ["mpesa", "M-Pesa"], ["emola", "e-Mola"], ["mkesh", "mKesh"], ["transferencia", "Transferência"]];
-const NOME_MEIO = Object.fromEntries([...MEIOS_CAIXA, ["convite", "Convite"]]);
+// Meios de pagamento com os nomes do Loyverse (os mesmos do POS); "e" é o meio no sistema de bilhetes
+const MEIOS = [{ x: "Cash", n: "Cash (numerário)", e: "numerario" }, { x: "E-mola", n: "E-mola", e: "emola" }, { x: "M-Pesa", n: "M-Pesa", e: "mpesa" },
+  { x: "BIM CNB", n: "BIM CNB", e: "pos_bancario" }, { x: "Cartão - FNB", n: "Cartão - FNB", e: "pos_bancario" },
+  { x: "BIM Maputo", n: "BIM Maputo", e: "transferencia" }, { x: "Transferência FNB", n: "Transferência FNB", e: "transferencia" }];
+const meioEnum = (nome) => MEIOS.find((m) => m.x === nome)?.e || "numerario";
+const precisaRef = (nome) => ["mpesa", "emola", "mkesh", "transferencia"].includes(meioEnum(nome));
+const MEIO_NOME = { numerario: "Numerário", mpesa: "M-Pesa", emola: "E-mola", mkesh: "mKesh", pos_bancario: "POS bancário", transferencia: "Transferência", convite: "Convite" };
+const NOME_MEIO = MEIO_NOME;
+const registarMeioLoy = (tipo, id, nome) => rpc("fn_registar_meio_loyverse", { p_tipo: tipo, p_id: id, p_nome: nome }).catch(() => {});
 async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
   try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 async function caixa() {
@@ -165,13 +172,13 @@ async function vipProcurar() {
     anulado: "Bilhete anulado.", por_pagar: "O bilhete do jantar ainda não está pago. Confirme primeiro o pagamento do jantar.", ja_vip: `Este bilhete já passou a VIP${r.vip_em ? " em " + data(r.vip_em) : ""}${r.vip_valor ? " (" + mt(r.vip_valor) + ")" : ""}.` };
   if (r.resultado !== "ok") { box.innerHTML = (r.resultado === "nao_encontrado" ? "" : quem) + `<p class="${r.resultado === "ja_vip" ? "" : "erro"}">${avisos[r.resultado] || r.resultado}</p>`; return; }
   box.innerHTML = quem + `<p style="font-size:1.4rem">A cobrar: <b>${mt(r.valor)}</b></p>
-    <div class="linha"><select id="vipMeio" style="width:auto">${MEIOS_CAIXA.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+    <div class="linha"><select id="vipMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
     <input id="vipRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><button class="btn" id="vipOk">Recebi ${mt(r.valor)}: passar a VIP</button></div><p id="vipMsg" class="oculto"></p>`;
   $("#vipOk").onclick = async () => { const meio = $("#vipMeio").value, ref = $("#vipRef").value.trim();
-    if (meio !== "numerario" && !ref) { $("#vipMsg").textContent = "Indique a referência do pagamento."; $("#vipMsg").className = "erro"; return; }
-    if (!confirm(`Confirmar que recebeu ${mt(r.valor)} (${NOME_MEIO[meio]}) e passar este bilhete a VIP?`)) return;
+    if (precisaRef(meio) && !ref) { $("#vipMsg").textContent = "Indique a referência do pagamento."; $("#vipMsg").className = "erro"; return; }
+    if (!confirm(`Confirmar que recebeu ${mt(r.valor)} (${meio}) e passar este bilhete a VIP?`)) return;
     $("#vipOk").disabled = true;
-    try { await rpc("fn_passagem_vip", { p_bilhete: r.bilhete_id, p_valor: Number(r.valor), p_meio: meio, p_referencia: ref || null });
+    try { await rpc("fn_passagem_vip", { p_bilhete: r.bilhete_id, p_valor: Number(r.valor), p_meio: meioEnum(meio), p_referencia: ref || null }); await registarMeioLoy("passagem_vip", r.bilhete_id, meio);
       box.innerHTML = quem.replace(esc(r.tipo || ""), "Bilhete do jantar: zona VIP") + `<p class="ok"><b>Feito.</b> O bilhete passou a VIP. Lance agora no Loyverse: Reveillon Praia, variação Passagem VIP (${mt(r.valor)}).</p>`;
       $("#vipCod").value = ""; loyListar(); actualizarBadgeLoy();
     } catch (e) { $("#vipOk").disabled = false; $("#vipMsg").textContent = e.message; $("#vipMsg").className = "erro"; } };
@@ -179,8 +186,8 @@ async function vipProcurar() {
 async function loyListar() {
   const box = $("#loyLista"); let r; try { r = await rpc("fn_loyverse_pendentes"); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
   const itens = (e) => (e.itens || []).map((i) => `${i.quantidade} x ${esc(i.tipo)} (${mt(i.preco)})`).join("<br>");
-  const lv = r.vendas.map((e) => `<tr><td class="pequeno">${data(e.pago_em)}<br><span class="mudo">${esc(e.evento)}</span></td><td><b>${esc(e.cliente)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.telemovel))}</span></td><td class="pequeno">${itens(e)}</td><td><b>${mt(e.total)}</b><br><span class="mudo pequeno">${esc(NOME_MEIO[e.meio] || e.meio || "")}${e.referencia ? " " + esc(e.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="venda" data-id="${e.id}">Registado</button></td></tr>`);
-  const lp = r.passagens_vip.map((x) => `<tr><td class="pequeno">${data(x.pago_em)}<br><span class="mudo">${esc(x.evento)}</span></td><td><b>${esc(x.portador || x.cliente || "")}</b><br><span class="mudo pequeno">${esc(x.codigo)}, por ${esc(x.por || "")}</span></td><td class="pequeno">Passagem VIP</td><td><b>${mt(x.valor)}</b><br><span class="mudo pequeno">${esc(NOME_MEIO[x.meio] || x.meio || "")}${x.referencia ? " " + esc(x.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="passagem_vip" data-id="${x.id}">Registado</button></td></tr>`);
+  const lv = r.vendas.map((e) => `<tr><td class="pequeno">${data(e.pago_em)}<br><span class="mudo">${esc(e.evento)}</span></td><td><b>${esc(e.cliente)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.telemovel))}</span></td><td class="pequeno">${itens(e)}</td><td><b>${mt(e.total)}</b><br><span class="mudo pequeno">${esc(e.meio_loyverse || NOME_MEIO[e.meio] || e.meio || "")}${e.referencia ? " " + esc(e.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="venda" data-id="${e.id}">Registado</button></td></tr>`);
+  const lp = r.passagens_vip.map((x) => `<tr><td class="pequeno">${data(x.pago_em)}<br><span class="mudo">${esc(x.evento)}</span></td><td><b>${esc(x.portador || x.cliente || "")}</b><br><span class="mudo pequeno">${esc(x.codigo)}, por ${esc(x.por || "")}</span></td><td class="pequeno">Passagem VIP</td><td><b>${mt(x.valor)}</b><br><span class="mudo pequeno">${esc(x.meio_loyverse || NOME_MEIO[x.meio] || x.meio || "")}${x.referencia ? " " + esc(x.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="passagem_vip" data-id="${x.id}">Registado</button></td></tr>`);
   box.innerHTML = lv.length + lp.length ? `<table><tr><th>Pago</th><th>Cliente</th><th>O que lançar</th><th>Valor</th><th></th></tr>${[...lp, ...lv].join("")}</table>` : `<p class="mudo">Nada por registar.</p>`;
   $$("[data-loy]").forEach((b) => b.onclick = async () => { b.disabled = true;
     try { await rpc("fn_marcar_loyverse", { p_tipo: b.dataset.loy, p_id: b.dataset.id }); b.closest("tr").remove(); actualizarBadgeLoy(); if (!$("#loyLista tr td")) box.innerHTML = `<p class="mudo">Nada por registar.</p>`; }
@@ -282,9 +289,6 @@ function editarTipo(eventoId, t) {
 }
 
 // ---------- vendas ----------
-const MEIOS = [{ x: "numerario", n: "Numerário" }, { x: "mpesa", n: "M-Pesa" }, { x: "mkesh", n: "mKesh" }, { x: "pos_bancario", n: "POS bancário" }, { x: "transferencia", n: "Transferência bancária" }];
-const MEIO_NOME = Object.fromEntries(MEIOS.map((m) => [m.x, m.n]));
-const precisaRef = (meio) => ["mpesa", "mkesh", "transferencia"].includes(meio);
 async function vendas([evId]) {
   const evs = (await eventosLista()).filter((e) => e.estado === "a_venda" || e.estado === "esgotado" || e.id === evId);
   evId = evId || evs[0]?.id; if (!evId) { app.innerHTML = "<p>Nenhum evento à venda.</p>"; return; }
@@ -334,7 +338,7 @@ async function vendas([evId]) {
     let r = null;
     try {
       r = await rpc("fn_criar_encomenda", { p: { evento_id: evId, cliente: { telemovel: v("vTel"), nome: v("vNome"), email: v("vEmail") }, itens, canal: "assistida", entrega: v("vEntrega"), codigo_promo: v("vPromo") || null, observacoes: v("vObs"), socio_numero: temSocio() ? v("vSocio") : null } });
-      if (pago) await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: v("vMeio"), p_referencia: v("vRef") || null, p_documento_fiscal: null });
+      if (pago) { await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: meioEnum(v("vMeio")), p_referencia: v("vRef") || null, p_documento_fiscal: null }); await registarMeioLoy("venda", r.encomenda_id, v("vMeio")); }
     } catch (e) {
       $("#btnVender").disabled = false;
       if (!r) return mostrarErro($("#vMsg"), e);
@@ -346,7 +350,7 @@ async function vendas([evId]) {
   const desenhar = (f) => { const linhas = enc.filter((e) => !f || (f === "minhas" ? e.criado_por === eu.id : f === "verificar" ? e.estado === "reservada" && (e.comprovativos || []).some((k) => k.estado === "pendente") : e.estado === f));
     $("#tabEnc").innerHTML = `<tr><th>Quando</th><th>Cliente</th><th>Bilhetes</th><th>Total</th><th>Estado</th><th>Entrega</th>${temMesas ? "<th>Mesa</th>" : ""}<th></th></tr>` + (linhas.map((e) => `<tr><td class="pequeno">${data(e.criado_em)}<br><span class="mudo">${e.canal === "online" ? "online" : "vendido por " + esc(e.vendedor?.nome || "—")}${e.vendedor?.perfil === "promotor" ? " (promotor)" : ""}</span></td><td><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.cliente?.telemovel))}</span>${e.socio_numero ? `<br><span class="pequeno">Sócio n.º ${esc(e.socio_numero)}</span>` : ""}${e.observacoes ? `<br><span class="mudo pequeno">${esc(e.observacoes)}</span>` : ""}</td>
     <td class="pequeno">${(e.itens || []).map((i) => `${i.quantidade}× ${esc(i.tipo?.nome)}`).join(", ")}${e.bilhetes?.length ? "<br>" + e.bilhetes.map((b) => `<a href="../b/?t=${b.token}" target="_blank" class="${b.estado === "anulado" ? "estado-anulado" : ""}">${b.codigo_curto}</a>`).join(" ") : ""}</td>
-    <td>${mt(e.total)}${e.meio_pagamento ? `<br><span class="mudo pequeno">${esc(MEIO_NOME[e.meio_pagamento] || e.meio_pagamento)} ${esc(e.referencia_pagamento || "")}${e.confirmou?.nome ? `<br>confirmado por ${esc(e.confirmou.nome)}` : ""}</span>` : ""}</td><td><span class="estado-${e.estado}">${e.estado}</span><br><span class="mudo pequeno">${e.termos_aceites_em ? "termos ✔" : "termos por aceitar"}</span>${htmlComps(e)}</td><td>${e.entrega}${e.levantado_em ? "<br><span class='mudo pequeno'>levantado</span>" : ""}</td>${temMesas ? `<td>${mesaDe(e)}</td>` : ""}
+    <td>${mt(e.total)}${e.meio_pagamento ? `<br><span class="mudo pequeno">${esc(e.meio_loyverse || MEIO_NOME[e.meio_pagamento] || e.meio_pagamento)} ${esc(e.referencia_pagamento || "")}${e.confirmou?.nome ? `<br>confirmado por ${esc(e.confirmou.nome)}` : ""}</span>` : ""}</td><td><span class="estado-${e.estado}">${e.estado}</span><br><span class="mudo pequeno">${e.termos_aceites_em ? "termos ✔" : "termos por aceitar"}</span>${htmlComps(e)}</td><td>${e.entrega}${e.levantado_em ? "<br><span class='mudo pequeno'>levantado</span>" : ""}</td>${temMesas ? `<td>${mesaDe(e)}</td>` : ""}
     <td class="acc">${e.estado === "reservada" ? `<button class="btn" data-pagar="${e.id}">Confirmar pagamento</button>` : ""}${["reservada", "paga"].includes(e.estado) && !String(e.cliente?.telemovel || "").startsWith("+000") ? `<button class="btn verde" data-wa="${e.id}">WhatsApp</button>` : ""}${e.estado === "paga" && e.entrega === "levantamento" && !e.levantado_em ? `<button class="btn sec" data-levantar="${e.id}">Levantado</button>` : ""}${e.bilhetes?.some((b) => b.estado === "emitido") ? `<button class="btn sec" data-bilhetes="${e.id}">Bilhetes</button>` : ""}<button class="btn sec" data-termos="${e.token_publico}">Ligação termos</button>${["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-cancelar="${e.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mudo">Sem vendas.</td></tr>`);
     $$("[data-pagar]").forEach((b) => b.onclick = () => confirmarPagamento(enc.find((x) => x.id === b.dataset.pagar), evId));
     $$("#tabEnc [data-vercomp]").forEach((b) => b.onclick = () => verComprovativo(b.dataset.vercomp));
@@ -363,10 +367,10 @@ async function vendas([evId]) {
 function confirmarPagamento(e, evId) {
   const comps = e.comprovativos || [];
   dialogo(`<h2>Confirmar pagamento</h2><p><b>${esc(e.cliente?.nome)}</b> · ${mt(e.total)}${e.canal === "online" ? ` <span class="mudo pequeno">referência no descritivo: CNB${esc(String(e.token_publico || "").slice(0, 6).toUpperCase())}</span>` : ""}</p>
-  ${comps.length ? `<div class="cartao" style="margin:8px 0">${htmlComps({ ...e, estado: "" })}<p class="aviso pequeno" style="margin-top:8px">Antes de confirmar, veja no extracto ou na aplicação do banco (ou da carteira móvel) que o valor entrou mesmo na conta. Não confirme só pela imagem: um comprovativo pode ser falsificado.</p></div>` : ""}<label>Meio</label><select id="pMeio">${opt(MEIOS, "x", (m) => m.n, e.meio_pagamento)}</select>${campo("pRef", "Referência do comprovativo", "text", e.referencia_pagamento || "")}${campo("pDoc", "N.º do documento fiscal (opcional)", "text", e.documento_fiscal || "")}<p class="mudo pequeno">Confirme o valor e a referência no comprovativo ou no extracto antes de confirmar. A mesma referência não pode pagar duas vendas.</p><p><button class="btn" id="pOk">Confirmar</button></p><p id="pMsg" class="oculto"></p>`,
+  ${comps.length ? `<div class="cartao" style="margin:8px 0">${htmlComps({ ...e, estado: "" })}<p class="aviso pequeno" style="margin-top:8px">Antes de confirmar, veja no extracto ou na aplicação do banco (ou da carteira móvel) que o valor entrou mesmo na conta. Não confirme só pela imagem: um comprovativo pode ser falsificado.</p></div>` : ""}<label>Meio</label><select id="pMeio">${opt(MEIOS, "x", (m) => m.n, e.meio_loyverse || (e.canal === "online" ? "BIM Maputo" : "Cash"))}</select>${campo("pRef", "Referência do comprovativo", "text", e.referencia_pagamento || "")}${campo("pDoc", "N.º do documento fiscal (opcional)", "text", e.documento_fiscal || "")}<p class="mudo pequeno">Confirme o valor e a referência no comprovativo ou no extracto antes de confirmar. A mesma referência não pode pagar duas vendas.</p><p><button class="btn" id="pOk">Confirmar</button></p><p id="pMsg" class="oculto"></p>`,
     () => { $$("#dlg [data-vercomp]").forEach((b) => b.onclick = () => verComprovativo(b.dataset.vercomp));
       $("#pOk").onclick = async () => { if (precisaRef(v("pMeio")) && !v("pRef")) return mostrarErro($("#pMsg"), "Escreva a referência que vem no comprovativo.");
-      try { await rpc("fn_confirmar_pagamento", { p_encomenda: e.id, p_meio: v("pMeio"), p_referencia: v("pRef") || null, p_documento_fiscal: v("pDoc") || null }); $("#dlg").close(); await vendas([evId]); actualizarBadgeComp(); depoisDeAccao(e.id, null); } catch (er) { mostrarErro($("#pMsg"), er); } }; });
+      try { await rpc("fn_confirmar_pagamento", { p_encomenda: e.id, p_meio: meioEnum(v("pMeio")), p_referencia: v("pRef") || null, p_documento_fiscal: v("pDoc") || null }); await registarMeioLoy("venda", e.id, v("pMeio")); $("#dlg").close(); await vendas([evId]); actualizarBadgeComp(); depoisDeAccao(e.id, null); } catch (er) { mostrarErro($("#pMsg"), er); } }; });
 }
 function gerirBilhetes(e, evId) {
   const depois = async (novoId) => { $("#dlg").close(); await vendas([evId]); const nb = await q(sb.from("bilhetes").select("cliente_id").eq("id", novoId).single()); depoisDeAccao(e.id, nb.cliente_id); };
