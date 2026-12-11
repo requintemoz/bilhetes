@@ -1,0 +1,10 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /porta/
+Disallow: /promotor/
+Disallow: /entrar/
+Disallow: /mesas/
+Disallow: /b/
+Disallow: /t/
+
+Sitemap: https://bilhetes.requinte.co.mz/sitemap.xml
