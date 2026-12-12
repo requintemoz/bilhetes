@@ -271,7 +271,7 @@ async function ligarPulseira(uid) {
   else if (r.resultado === "ok" && estado.manifesto) { estado.manifesto.pulseiras.push({ uid: r.uid, bilhete_id: b.bilhete_id, estado: "ligada", dentro: true }); guardar(); }
   const p = $("#nfcPasso"); if (!p) return;
   if (r.resultado === "ok") { p.textContent = "Pulseira ligada ✔"; p.className = ""; som(true); setTimeout(fecharResultado, 900); }
-  else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!" }[r.resultado] || r.resultado; p.className = ""; som(false); }
+  else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!" }[r.resultado] || r.resultado; p.className = ""; som(false); }
 }
 function ligarOffline(bilheteId, uid, agora) {
   const u = uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase(); const m = estado.manifesto; if (!m) return { resultado: "sem_lista" };
