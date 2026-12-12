@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://kbyjspzkcvsurzpypfum.supabase.co wss://kbyjspzkcvsurzpypfum.supabase.co https://esm.sh; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Bar com pulseira | Bilhetes CNB</title>
+<link rel="icon" href="../icone.svg">
+<link rel="stylesheet" href="../comum.css">
+<style>
+  body{background:#f1f5f9}
+  .contentor{max-width:760px;padding-bottom:190px}
+  .cats{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+  .cats button{flex:0 0 auto;border:1px solid var(--borda);background:#fff;border-radius:999px;padding:8px 14px;font-weight:600}
+  .cats button.act{background:var(--azul-escuro);color:#fff;border-color:var(--azul-escuro)}
+  .artigos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .artigos button{min-height:74px;text-align:left;border:1px solid var(--borda);background:#fff;border-radius:12px;padding:10px;font-size:.95rem;display:flex;flex-direction:column;justify-content:space-between;gap:4px}
+  .artigos button b{font-size:.95rem;font-weight:600}.artigos button span{color:var(--azul-escuro);font-weight:700}
+  .conta{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--borda);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:20}
+  .conta .in{max-width:760px;margin:0 auto}
+  .linhas{max-height:24vh;overflow:auto}
+  .linhas div{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #f1f5f9}
+  .linhas div span{flex:1}.linhas button{width:38px;height:38px;border-radius:10px;border:1px solid var(--borda);background:#fff;font-size:1.2rem}
+  .total{font-size:1.5rem;font-weight:800}
+  .ecra{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px;color:#fff}
+  .ecra.esp{background:#1e3a8a}.ecra.ok{background:#15803d}.ecra.nao{background:#b91c1c}.ecra.aviso{background:#a16207}
+  .ecra h1{font-size:2.4rem;margin:0}.ecra .grande{font-size:2rem;font-weight:800}
+  .ecra input{max-width:360px;text-align:center;text-transform:uppercase}
+  .ecra .btn{width:100%;max-width:360px;background:#fff;color:#111827}
+  .pulsar{animation:p 1s infinite}@keyframes p{50%{opacity:.45}}
+</style>
+</head>
+<body>
+<div class="contentor">
+  <div class="topo"><div><b>Bar com pulseira</b><br><span id="quem" class="mudo"></span></div><button class="btn sec" id="sair" style="width:auto">Sair</button></div>
+  <div id="e"><div class="cartao mudo">A abrir…</div></div>
+</div>
+<div class="conta oculto" id="conta"><div class="in">
+  <div class="linhas" id="linhas"></div>
+  <div class="linha" style="justify-content:space-between;margin-top:8px"><span class="total" id="total">0 MT</span>
+    <span class="linha"><button class="btn sec" id="saldo">Ver saldo</button><button class="btn sec" id="limpar">Limpar</button><button class="btn" id="cobrar">Cobrar com pulseira</button></span></div>
+</div></div>
+<div class="ecra oculto" id="ecra"></div>
+<script src="../config.js"></script>
+<script type="module">
+// Bar com pulseira (cashless, migração 0084): o empregado escolhe os artigos, aproxima a pulseira e o valor é
+// descontado no servidor, que usa os preços do Loyverse e não os da página. Cada cobrança tem um identificador
+// próprio: se a rede falhar e se repetir, não desconta duas vezes. O recibo vai depois para o Loyverse sozinho.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { C, $, $$, esc, mt } from "../comum.js";
+const sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+const el = $("#e");
+const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(error.message); return data; };
+const LS = { get: (k, d) => { try { const x = localStorage.getItem("bar-" + k); return x === null ? d : JSON.parse(x); } catch { return d; } }, set: (k, x) => { try { localStorage.setItem("bar-" + k, JSON.stringify(x)); } catch {} } };
+const uuid = () => { if (crypto.randomUUID) return crypto.randomUUID(); const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+const limpaUid = (t) => String(t || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+let EVS = [], EV = null, MENU = [], CAT = "", BUSCA = "", CART = [], PEDIDO = null, leitor = null;
+
+async function inicio() {
+  const { data } = await sb.auth.getSession();
+  if (!data?.session) { el.innerHTML = `<div class="cartao"><h2>Entrar</h2><p>Entre com o seu nome e PIN.</p><p><a class="btn grande" href="../entrar/?para=bar">Entrar</a></p></div>`; $("#sair").classList.add("oculto"); return; }
+  let evs; try { evs = await rpc("fn_cashless_eventos"); } catch (e) { el.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`; return; }
+  try { const ac = await rpc("fn_meus_acessos"); $("#quem").textContent = ac?.nome || ""; } catch {}
+  if (!evs.length) { el.innerHTML = `<div class="cartao"><p>O pagamento com pulseira não está ligado em nenhum evento.</p></div>`; return; }
+  EVS = evs; EV = evs.find((x) => x.id === LS.get("evento", "")) || evs[0];
+  try { MENU = await rpc("fn_cashless_menu"); } catch (e) { el.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`; return; }
+  CART = LS.get("conta", []).filter((l) => MENU.some((a) => a.item_id === l.item_id));
+  desenhar();
+}
+function desenhar() {
+  const cats = [...new Set(MENU.map((a) => a.categoria))];
+  el.innerHTML = `<div class="cartao"><div class="linha"><select id="ev" style="flex:1">${EVS.map((x) => `<option value="${x.id}" ${x.id === EV.id ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select>
+      <input id="posto" placeholder="Posto (ex.: Bar 1)" style="width:9em" value="${esc(LS.get("posto", "Bar 1"))}"></div>
+    <input id="busca" placeholder="Procurar artigo" style="margin-top:8px" value="${esc(BUSCA)}"></div>
+    <div class="cats"><button data-cat="" class="${CAT ? "" : "act"}">Tudo</button>${cats.map((c) => `<button data-cat="${esc(c)}" class="${c === CAT ? "act" : ""}">${esc(c)}</button>`).join("")}</div>
+    <div class="artigos" id="artigos"></div>`;
+  $("#ev").onchange = () => { EV = EVS.find((x) => x.id === $("#ev").value); LS.set("evento", EV.id); PEDIDO = null; };
+  $("#posto").onchange = () => LS.set("posto", $("#posto").value.trim() || "Bar 1");
+  $("#busca").oninput = () => { BUSCA = $("#busca").value; listar(); };
+  $$("[data-cat]").forEach((b) => b.onclick = () => { CAT = b.dataset.cat; $$("[data-cat]").forEach((x) => x.classList.toggle("act", x === b)); listar(); });
+  listar(); conta();
+}
+const semAcento = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function listar() {
+  const b = semAcento(BUSCA.trim());
+  const lista = MENU.filter((a) => (!CAT || a.categoria === CAT) && (!b || semAcento(a.nome).includes(b))).slice(0, 120);
+  $("#artigos").innerHTML = lista.map((a) => `<button data-art="${esc(a.item_id)}"><b>${esc(a.nome)}</b><span>${a.variantes.length ? "várias" : mt(a.preco)}</span></button>`).join("") || `<p class="mudo">Nenhum artigo.</p>`;
+  $$("[data-art]").forEach((x) => x.onclick = () => escolher(MENU.find((a) => a.item_id === x.dataset.art)));
+}
+function escolher(a) {
+  if (!a.variantes.length) return juntar(a.item_id, null, a.nome, a.preco);
+  ecra("esp", `<h1>${esc(a.nome)}</h1>${a.variantes.map((v, i) => `<button class="btn" data-v="${i}">${esc(v.nome)}: ${mt(v.preco)}</button>`).join("")}<button class="btn" id="vFechar" style="background:transparent;color:#fff;border:1px solid #fff">Cancelar</button>`);
+  $$("[data-v]").forEach((b) => b.onclick = () => { const v = a.variantes[Number(b.dataset.v)]; fecharEcra(); juntar(a.item_id, v.id, a.nome + " " + v.nome, v.preco); });
+  $("#vFechar").onclick = fecharEcra;
+}
+function juntar(item_id, variante_id, nome, preco) {
+  const l = CART.find((x) => x.item_id === item_id && x.variante_id === variante_id);
+  if (l) l.qtd++; else CART.push({ item_id, variante_id, nome, preco, qtd: 1 });
+  PEDIDO = null; conta();
+}
+function conta() {
+  LS.set("conta", CART);
+  const total = CART.reduce((t, l) => t + l.qtd * l.preco, 0);
+  $("#conta").classList.toggle("oculto", !EV);
+  $("#linhas").innerHTML = CART.map((l, i) => `<div><span>${esc(l.nome)}<br><small class="mudo">${mt(l.preco)}</small></span><button data-m="${i}">−</button><b class="num">${l.qtd}</b><button data-p="${i}">+</button></div>`).join("");
+  $("#total").textContent = mt(total); $("#cobrar").disabled = !CART.length; $("#limpar").disabled = !CART.length;
+  $$("[data-m]").forEach((b) => b.onclick = () => { const l = CART[Number(b.dataset.m)]; if (--l.qtd <= 0) CART.splice(Number(b.dataset.m), 1); PEDIDO = null; conta(); });
+  $$("[data-p]").forEach((b) => b.onclick = () => { CART[Number(b.dataset.p)].qtd++; PEDIDO = null; conta(); });
+}
+function ecra(classe, html) { const e = $("#ecra"); e.className = "ecra " + classe; e.innerHTML = html; }
+function fecharEcra() { pararLeitor(); $("#ecra").className = "ecra oculto"; }
+function pararLeitor() { try { leitor?.abort(); } catch {} leitor = null; }
+// lê uma pulseira: NFC do telemóvel (Chrome em Android) ou número escrito / leitor USB
+function pedirPulseira(titulo, depois) {
+  ecra("esp", `<h1>${titulo}</h1><p class="grande pulsar" id="nfcMsg">Aproxime a pulseira</p>
+    <input id="uidMan" placeholder="ou escreva o número da pulseira" autocomplete="off"><button class="btn" id="uidOk">Continuar</button>
+    <button class="btn" id="uidCancelar" style="background:transparent;color:#fff;border:1px solid #fff">Cancelar</button>`);
+  const seguir = (uid) => { uid = limpaUid(uid); if (uid.length < 8) return; pararLeitor(); depois(uid); };
+  $("#uidOk").onclick = () => seguir($("#uidMan").value); $("#uidMan").onkeydown = (e) => { if (e.key === "Enter") seguir($("#uidMan").value); };
+  $("#uidCancelar").onclick = fecharEcra;
+  if ("NDEFReader" in window) {
+    (async () => { try { const ctrl = new AbortController(); leitor = ctrl; const r = new NDEFReader(); await r.scan({ signal: ctrl.signal });
+      r.onreading = (ev) => seguir(ev.serialNumber); } catch (e) { $("#nfcMsg").textContent = "NFC indisponível: escreva o número"; $("#nfcMsg").classList.remove("pulsar"); } })();
+  } else { $("#nfcMsg").textContent = "Este aparelho não lê NFC: escreva o número"; $("#nfcMsg").classList.remove("pulsar"); $("#uidMan").focus(); }
+}
+$("#cobrar").onclick = () => {
+  const total = CART.reduce((t, l) => t + l.qtd * l.preco, 0);
+  if (total > Number(EV.limite_compra || 20000)) return ecraErro(`Cada compra com pulseira vai até ${mt(EV.limite_compra)}. Divida a conta.`);
+  if (!PEDIDO) PEDIDO = uuid();
+  pedirPulseira(`Cobrar ${mt(total)}`, cobrar);
+};
+async function cobrar(uid) {
+  ecra("esp", `<h1 class="pulsar">A cobrar…</h1>`);
+  const itens = CART.map((l) => ({ item_id: l.item_id, variante_id: l.variante_id, qtd: l.qtd }));
+  try {
+    const r = await rpc("fn_cashless_consumir", { p_evento: EV.id, p_uid: uid, p_itens: itens, p_pedido: PEDIDO, p_posto: LS.get("posto", "Bar 1") });
+    CART = []; PEDIDO = null; conta();
+    ecra(r.alerta ? "aviso" : "ok", `<h1>PAGO</h1><p class="grande">${mt(r.total)}</p><p>Saldo que fica: <b>${mt(r.saldo)}</b>${r.portador ? `<br>${esc(r.portador)}` : ""}</p>
+      ${r.alerta ? `<p><b>Atenção:</b> esta pulseira foi usada noutro bar há menos de um minuto. Confira com o cliente e avise o caixa.</p>` : ""}
+      <button class="btn" id="okFechar">Nova conta</button>`);
+    $("#okFechar").onclick = fecharEcra;
+  } catch (e) {
+    const rede = /fetch|network|Failed/i.test(e.message);
+    ecraErro(rede ? "Sem ligação. A conta não foi cobrada ou não houve confirmação: tente de novo (não desconta duas vezes)." : e.message, rede ? () => cobrar(uid) : null);
+  }
+}
+function ecraErro(msg, repetir) {
+  ecra("nao", `<h1>NÃO PAGO</h1><p class="grande" style="font-size:1.4rem">${esc(msg)}</p>${repetir ? `<button class="btn" id="eRep">Tentar de novo</button>` : ""}<button class="btn" id="eFechar">Voltar</button>`);
+  $("#eFechar").onclick = fecharEcra; repetir && ($("#eRep").onclick = repetir);
+}
+$("#saldo").onclick = () => pedirPulseira("Ver saldo", async (uid) => {
+  try { const r = await rpc("fn_cashless_ler", { p_evento: EV.id, p_uid: uid });
+    ecra(r.estado === "activa" ? "ok" : "aviso", `<h1>${mt(r.saldo)}</h1><p>${r.estado === "nova" ? "Pulseira sem saldo: carregue no caixa." : r.estado === "activa" ? "Saldo disponível" : "Pulseira " + esc(r.estado) + ": encaminhe para o caixa."}${r.portador ? `<br>${esc(r.portador)}` : ""}</p><button class="btn" id="sFechar">Voltar</button>`);
+    $("#sFechar").onclick = fecharEcra; } catch (e) { ecraErro(e.message); } });
+$("#limpar").onclick = () => { if (!confirm("Limpar a conta?")) return; CART = []; PEDIDO = null; conta(); };
+$("#sair").onclick = async () => { try { await sb.auth.signOut(); } catch {} location.href = "../entrar/?para=bar"; };
+inicio();
+</script>
+</body>
+</html>

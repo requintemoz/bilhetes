@@ -39,7 +39,7 @@
   </section>
 
   <nav id="nav" class="oculto">
-    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#definicoes">Definições</a>
+    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#cashless">Cashless</a><a href="#definicoes">Definições</a>
   </nav>
   <div id="app"></div>
 </div>
@@ -56,7 +56,7 @@ const app = $("#app");
 // páginas por perfil (o servidor verifica sempre as permissões; isto só simplifica o menu)
 const PAGINAS = {
   admin: null,
-  vendedor: ["painel", "vendas", "caixa", "whatsapp", "convites", "clientes", "pulseiras"],
+  vendedor: ["painel", "vendas", "caixa", "whatsapp", "convites", "clientes", "pulseiras", "cashless"],
   comunicacao: ["painel", "whatsapp", "clientes", "campanhas", "mensagens", "relatorios"],
   porta: ["painel", "vendas", "pulseiras"],
 };
@@ -81,7 +81,7 @@ async function arranque() {
 window.addEventListener("hashchange", rota);
 async function rota() { if (!eu) return; const r = location.hash.replace("#", "").split("/"); $$("#nav a").forEach((a) => a.classList.toggle("act", a.getAttribute("href") === "#" + r[0]));
   app.innerHTML = "<p class='mudo'>A carregar…</p>";
-  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, clientes, campanhas, mensagens, relatorios, pulseiras, definicoes };
+  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, clientes, campanhas, mensagens, relatorios, pulseiras, cashless, definicoes };
   const f = paginas[r[0]] && podeVer(r[0]) ? paginas[r[0]] : painel;
   try { await f(r.slice(1)); }
   catch (e) { app.innerHTML = `<div class="erro">${esc(e.message || e)}</div>`; } }
@@ -192,6 +192,100 @@ async function loyListar() {
   $$("[data-loy]").forEach((b) => b.onclick = async () => { b.disabled = true;
     try { await rpc("fn_marcar_loyverse", { p_tipo: b.dataset.loy, p_id: b.dataset.id }); b.closest("tr").remove(); actualizarBadgeLoy(); if (!$("#loyLista tr td")) box.innerHTML = `<p class="mudo">Nada por registar.</p>`; }
     catch (e) { b.disabled = false; alert(e.message); } });
+}
+
+// ---------- Cashless: saldo nas pulseiras (migração 0084). Desligado por defeito em cada evento. ----------
+const novoPedido = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+const limpaUid = (t) => String(t || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+async function lerPulseira(idCampo, depois) {
+  const campoUid = $("#" + idCampo);
+  if (!("NDEFReader" in window)) { campoUid.focus(); campoUid.placeholder = "Este aparelho não lê NFC: escreva o número ou use o leitor USB"; return; }
+  try { const ctrl = new AbortController(); const r = new NDEFReader(); await r.scan({ signal: ctrl.signal }); campoUid.value = ""; campoUid.placeholder = "Aproxime a pulseira do telemóvel…";
+    const fim = setTimeout(() => { ctrl.abort(); campoUid.placeholder = "Número da pulseira"; }, 20000);
+    r.onreading = (ev) => { const uid = limpaUid(ev.serialNumber); if (!uid) return; clearTimeout(fim); ctrl.abort(); campoUid.value = uid; depois && depois(uid); };
+  } catch (e) { campoUid.placeholder = "NFC indisponível: escreva o número"; } }
+let CL = { ev: null, uid: null, conta: null };
+async function cashless(args) {
+  const evs = await q(sb.from("eventos").select("id, nome, inicio_em, estado, cashless_activo, cashless").order("inicio_em", { ascending: false }));
+  const ligados = evs.filter((e) => e.cashless_activo);
+  CL.ev = ligados.find((e) => e.id === args[0]) || ligados[0] || null;
+  const admin = eu.perfil === "admin";
+  const cfgEv = evs.find((e) => e.id === (args[0] || CL.ev?.id)) || evs.find((e) => e.estado === "a_venda") || evs[0];
+  app.innerHTML = `<div class="topo"><h1>Cashless</h1></div>
+  ${ligados.length ? `<div class="cartao"><label>Evento</label><select id="clEv">${ligados.map((e) => `<option value="${e.id}" ${e.id === CL.ev.id ? "selected" : ""}>${esc(e.nome)}</option>`).join("")}</select>
+    <p class="mudo pequeno">Compra máxima com pulseira: ${mt(CL.ev.cashless?.limite_compra || 20000)}. Carregamento máximo: ${mt(CL.ev.cashless?.carregamento_max || 50000)}. ${CL.ev.cashless?.devolucao_ate ? "Devolução do saldo até " + data(CL.ev.cashless.devolucao_ate) + "." : "Sem data limite de devolução marcada."}</p></div>
+  <div class="cartao"><h2>Pulseira</h2><div class="linha"><input id="clUid" placeholder="Número da pulseira" style="flex:1;text-transform:uppercase" autocomplete="off"><button class="btn sec" id="clLer">Ler pulseira</button><button class="btn" id="clVer">Consultar</button></div><div id="clConta"></div></div>
+  <div class="cartao"><h2>Fecho do cashless</h2><p class="mudo pequeno">Carregamentos e devoluções por meio de pagamento, consumos, saldo por devolver e envio para o Loyverse.</p><p><button class="btn sec" id="clFecho">Ver fecho</button></p><div id="clFechoRes"></div></div>`
+  : `<div class="cartao"><p>O pagamento com pulseira não está ligado em nenhum evento.${admin ? " Ligue-o abaixo, evento a evento." : " Só um administrador o pode ligar."}</p></div>`}
+  ${admin ? `<div class="cartao"><h2>Ligar ou desligar (administrador)</h2><p class="mudo pequeno">Desligado, ninguém carrega nem cobra com pulseira nesse evento. Ligue só depois do ensaio, com o meio de pagamento "Pulseira" criado no Loyverse.</p>
+    <div class="grelha"><div><label>Evento</label><select id="cfEv">${evs.map((e) => `<option value="${e.id}" ${e.id === cfgEv?.id ? "selected" : ""}>${esc(e.nome)}${e.cashless_activo ? " (ligado)" : ""}</option>`).join("")}</select>
+      <div class="cx"><input type="checkbox" id="cfOn"><label for="cfOn" style="margin:0">Pagamento com pulseira ligado neste evento</label></div></div>
+    <div>${campo("cfLim", "Compra máxima por pulseira (MT)", "number", "", 'placeholder="20000"')}${campo("cfMax", "Carregamento máximo (MT)", "number", "", 'placeholder="50000"')}${campo("cfDev", "Devolução do saldo até", "datetime-local", "")}</div></div>
+    <p><button class="btn" id="cfGuardar">Guardar</button></p><p id="cfMsg" class="oculto"></p></div>` : ""}`;
+  if (admin) {
+    const preencher = () => { const e = evs.find((x) => x.id === $("#cfEv").value) || {}; $("#cfOn").checked = !!e.cashless_activo; $("#cfLim").value = e.cashless?.limite_compra || ""; $("#cfMax").value = e.cashless?.carregamento_max || ""; $("#cfDev").value = isoLocal(e.cashless?.devolucao_ate); };
+    $("#cfEv").onchange = preencher; preencher();
+    $("#cfGuardar").onclick = async () => { const on = $("#cfOn").checked; const e = evs.find((x) => x.id === $("#cfEv").value);
+      if (on && !e.cashless_activo && !confirm(`Ligar o pagamento com pulseira em "${e.nome}"? A equipa passa a poder carregar e cobrar com pulseira neste evento.`)) return;
+      try { await rpc("fn_cashless_configurar", { p_evento: e.id, p_activo: on, p_cfg: { limite_compra: v("cfLim"), carregamento_max: v("cfMax"), devolucao_ate: deLocal(v("cfDev")) } }); location.hash = "#cashless/" + e.id; cashless([e.id]); }
+      catch (err) { mostrarErro($("#cfMsg"), err); } };
+  }
+  if (!ligados.length) return;
+  $("#clEv").onchange = () => { location.hash = "#cashless/" + $("#clEv").value; };
+  const consultar = async () => { const uid = limpaUid(v("clUid")); if (uid.length < 8) return; CL.uid = uid; await clMostrar(); };
+  $("#clLer").onclick = () => lerPulseira("clUid", consultar); $("#clVer").onclick = consultar; $("#clUid").addEventListener("keydown", (e) => { if (e.key === "Enter") consultar(); });
+  $("#clFecho").onclick = clFecho;
+}
+async function clMostrar(extra) {
+  const box = $("#clConta"); box.innerHTML = "<p class='mudo'>A ler…</p>";
+  let c; try { c = await rpc("fn_cashless_ler", { p_evento: CL.ev.id, p_uid: CL.uid }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  CL.conta = c; const activa = c.estado === "activa" || c.estado === "nova";
+  const TIPO = { carregamento: "Carregamento", consumo: "Consumo", devolucao: "Devolução", transferencia_saida: "Passou para outra pulseira", transferencia_entrada: "Veio de outra pulseira", anulacao: "Anulação" };
+  const movs = (c.movimentos || []).map((m) => `<tr><td class="pequeno">${data(m.em)}</td><td>${TIPO[m.tipo] || m.tipo}${m.meio ? `<br><span class="mudo pequeno">${esc(m.meio)}</span>` : ""}${m.alerta ? `<br><span class="erro pequeno">${esc(m.alerta)}</span>` : ""}</td>
+    <td class="pequeno">${(m.itens || []).map((i) => `${i.qtd} x ${esc(i.nome)}`).join("<br>")}</td><td>${["consumo", "devolucao", "transferencia_saida"].includes(m.tipo) ? "-" : "+"}${mt(m.valor)}</td><td>${mt(m.saldo)}</td>
+    <td class="acc">${m.tipo === "consumo" && !m.anulado ? `<button class="btn sec" data-anular="${m.id}">Anular</button>` : m.anulado ? "<span class='mudo pequeno'>anulado</span>" : ""}</td></tr>`).join("");
+  box.innerHTML = `${extra || ""}<p style="font-size:1.6rem;margin:.4em 0">Saldo: <b>${mt(c.saldo)}</b> <span class="mudo pequeno">${c.estado === "nova" ? "pulseira ainda sem carregamentos" : esc(c.estado)}</span></p>
+    ${c.portador ? `<p class="mudo">${esc(c.portador)} (bilhete ${esc(c.bilhete || "")})</p>` : ""}
+    ${activa ? `<h3>Carregar</h3><div class="linha"><input id="clValor" type="number" min="1" step="1" placeholder="Valor (MT)" style="width:9em"><select id="clMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select><input id="clRef" placeholder="Referência (excepto numerário e cartão)" style="flex:1"><button class="btn" id="clCarregar">Recebi: carregar</button></div>` : ""}
+    ${c.estado !== "nova" && c.estado !== "fechada" ? `<h3>Outras operações</h3><div class="linha">
+      ${c.saldo > 0 ? `<select id="clMeioDev" style="width:auto"><option>Cash</option><option>M-Pesa</option><option>E-mola</option><option>Transferência FNB</option><option>BIM Maputo</option></select><input id="clRefDev" placeholder="Referência da devolução" style="flex:1"><button class="btn sec" id="clDevolver">Devolver ${mt(c.saldo)}</button>` : ""}
+      </div><div class="linha" style="margin-top:8px">${c.estado === "activa" ? `<button class="btn sec" id="clBloquear">Bloquear (perdida)</button>` : ""}<input id="clNova" placeholder="Pulseira nova" style="flex:1;text-transform:uppercase" autocomplete="off"><button class="btn sec" id="clLerNova">Ler nova</button><button class="btn sec" id="clTransferir">Passar o saldo para a nova</button></div>` : ""}
+    <p id="clMsg" class="oculto"></p>
+    ${movs ? `<h3>Últimos movimentos</h3><table><tr><th>Quando</th><th>O quê</th><th>Artigos</th><th>Valor</th><th>Saldo</th><th></th></tr>${movs}</table>` : ""}`;
+  const erro = (e) => mostrarErro($("#clMsg"), e);
+  $("#clCarregar") && ($("#clCarregar").onclick = async () => { const valor = Number(v("clValor")), meio = $("#clMeio").value, ref = v("clRef");
+    if (!(valor > 0)) return erro("Escreva o valor."); if (precisaRef(meio) && !ref) return erro("Escreva a referência do pagamento.");
+    if (!confirm(`Confirmar que recebeu ${mt(valor)} (${meio}) e carregar a pulseira ${CL.uid}?`)) return;
+    $("#clCarregar").disabled = true;
+    try { await rpc("fn_cashless_carregar", { p_evento: CL.ev.id, p_uid: CL.uid, p_valor: valor, p_meio: meio, p_referencia: ref || null, p_pedido: novoPedido() }); await clMostrar(`<p class="ok">Carregados ${mt(valor)}.</p>`); }
+    catch (e) { $("#clCarregar").disabled = false; erro(e); } });
+  $("#clDevolver") && ($("#clDevolver").onclick = async () => { const meio = $("#clMeioDev").value, ref = v("clRefDev");
+    if (meio !== "Cash" && !ref) return erro("Escreva a referência da devolução.");
+    if (!confirm(`Devolver ${mt(c.saldo)} (${meio}) e fechar a pulseira ${CL.uid}?`)) return;
+    try { await rpc("fn_cashless_devolver", { p_evento: CL.ev.id, p_uid: CL.uid, p_meio: meio, p_referencia: ref || null, p_pedido: novoPedido() }); await clMostrar(`<p class="ok">Saldo devolvido. Pulseira fechada.</p>`); } catch (e) { erro(e); } });
+  $("#clBloquear") && ($("#clBloquear").onclick = async () => { const m = prompt("Motivo do bloqueio (perdida, roubada, suspeita de cópia):"); if (!m) return;
+    try { await rpc("fn_cashless_bloquear", { p_evento: CL.ev.id, p_uid: CL.uid, p_motivo: m }); await clMostrar(`<p class="ok">Pulseira bloqueada. Para o cliente continuar, passe o saldo para uma pulseira nova.</p>`); } catch (e) { erro(e); } });
+  $("#clLerNova") && ($("#clLerNova").onclick = () => lerPulseira("clNova"));
+  $("#clTransferir") && ($("#clTransferir").onclick = async () => { const nova = limpaUid(v("clNova")); if (nova.length < 8) return erro("Leia ou escreva a pulseira nova.");
+    if (!confirm(`Passar ${mt(c.saldo)} da pulseira ${CL.uid} para a ${nova}? A antiga fica fechada.`)) return;
+    try { await rpc("fn_cashless_transferir", { p_evento: CL.ev.id, p_uid_antigo: CL.uid, p_uid_novo: nova, p_pedido: novoPedido() }); CL.uid = nova; $("#clUid").value = nova; await clMostrar(`<p class="ok">Saldo passado para a pulseira nova.</p>`); } catch (e) { erro(e); } });
+  $$("[data-anular]").forEach((b) => b.onclick = async () => { const m = prompt("Motivo da anulação (o valor volta à pulseira):"); if (!m) return;
+    try { const r = await rpc("fn_cashless_anular", { p_movimento: Number(b.dataset.anular), p_motivo: m });
+      await clMostrar(r.anular_no_loyverse ? `<p class="ok">Anulado. Este consumo já estava no Loyverse (recibo ${esc(r.recibo || "")}): faça lá o reembolso.</p>` : `<p class="ok">Anulado. O valor voltou à pulseira.</p>`); } catch (e) { erro(e); } });
+}
+async function clFecho() {
+  const box = $("#clFechoRes"); let f; try { f = await rpc("fn_cashless_fecho", { p_evento: CL.ev.id }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  const lista = (o) => Object.entries(o || {}).map(([k, x]) => `${esc(k)}: ${mt(x)}`).join("<br>") || "nenhum";
+  const tot = (o) => Object.values(o || {}).reduce((a, b) => a + Number(b), 0);
+  const LOY = { pendente: "por enviar", enviado: "enviados", erro: "com erro", manual: "anular à mão", nao_aplica: "não vão" };
+  box.innerHTML = `<table><tr><th>Carregamentos</th><td>${lista(f.carregamentos)}<br><b>Total ${mt(tot(f.carregamentos))}</b></td></tr>
+    <tr><th>Devoluções</th><td>${lista(f.devolucoes)}<br><b>Total ${mt(tot(f.devolucoes))}</b></td></tr>
+    <tr><th>Consumos</th><td><b>${mt(f.consumos)}</b>${Number(f.anulados) ? ` (anulados ${mt(f.anulados)})` : ""}</td></tr>
+    <tr><th>Saldo por devolver</th><td><b>${mt(f.saldo_por_devolver)}</b> em ${f.pulseiras} pulseira(s)</td></tr>
+    <tr><th>Conferência</th><td>Carregamentos ${mt(tot(f.carregamentos))} = consumos ${mt(f.consumos)} + devoluções ${mt(tot(f.devolucoes))} + saldo ${mt(f.saldo_por_devolver)}</td></tr>
+    <tr><th>Loyverse</th><td>${Object.entries(f.loyverse || {}).map(([k, n]) => `${n} ${LOY[k] || k}`).join(", ") || "nada"}${(f.por_anular_no_loyverse || []).map((x) => `<br><span class="erro">Reembolsar no Loyverse o recibo ${esc(x.recibo)} (${mt(x.valor)}): ${esc(x.motivo)}</span>`).join("")}</td></tr>
+    <tr><th>Alertas</th><td>${f.alertas ? `<span class="erro">${f.alertas} pulseira(s) usadas em dois bares em menos de 1 minuto: verificar</span>` : "nenhum"}</td></tr>
+    <tr><th>Por pessoa</th><td class="pequeno">${(f.por_pessoa || []).map((x) => `${esc(x.nome)}: ${x.n} ${x.tipo === "consumo" ? "consumo(s)" : x.tipo === "devolucao" ? "devolução(ões)" : "carregamento(s)"}, ${mt(x.valor)}`).join("<br>")}</td></tr></table>`;
 }
 
 async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }

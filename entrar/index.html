@@ -80,6 +80,7 @@ async function entrou(acabou) {
   if (!ac) { try { await sb.auth.signOut(); } catch {} el.innerHTML = `<div class="cartao"><h2>Sem acesso</h2><p>Esta conta não está na equipa. Fale com a gerência.</p><p><button class="btn sec" id="eVolta">Voltar</button></p></div>`; $("#eVolta").onclick = inicio; return; }
   const lista = ac.acessos || [];
   const bilhetes = lista.filter((a) => a.url.startsWith("/bilhetes/"));
+  if (para === "bar") return location.replace(new URL("bar/", raiz).href);
   const pedida = para && lista.find((a) => a.id === para);
   if (pedida) return location.replace(destino(pedida.url));
   if (acabou && bilhetes.length === 1) return location.replace(destino(bilhetes[0].url));

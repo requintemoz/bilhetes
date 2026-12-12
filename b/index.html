@@ -34,6 +34,7 @@
       <div class="cod" id="codigo"></div>
       <div class="mudo pequeno centro">Apresente este QR à entrada. Bilhete pessoal, de entrada única.</div>
       <div class="pequeno centro oculto" id="nota" style="margin-top:10px;max-width:320px"></div>
+  <div id="saldoPulseira" class="oculto"></div>
     </div>
   </div>
   <div class="naoimprimir centro col" id="accoes" style="max-width:420px;margin:0 auto">
@@ -45,7 +46,7 @@
 <script src="../config.js"></script>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { C, $, esc, data, param, mostrarErro } from "../comum.js";
+import { C, $, esc, data, param, mostrarErro, mt } from "../comum.js";
 const sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const t = (param("t") || "").toLowerCase();
 if (!/^[0-9a-f]{32}$/.test(t)) mostrarErro($("#erro"), "Ligação inválida.");
@@ -64,6 +65,10 @@ else {
     if (b.nota) { $("#nota").textContent = b.nota; $("#nota").classList.remove("oculto"); }
     if (b.imagem_url) { $("#imgLink").href = b.imagem_url; $("#imgLink").classList.remove("oculto"); }
     $("#bilhete").classList.remove("oculto"); document.title = `Bilhete · ${b.evento}`;
+    // saldo da pulseira (cashless), só quando está ligado no evento
+    try { const { data: sp } = await sb.rpc("fn_cashless_saldo_publico", { p_token: t });
+      if (sp && sp.length) { $("#saldoPulseira").innerHTML = sp.map((x) => `<div class="aviso" style="background:#ecfdf5;color:#065f46"><b>Saldo da pulseira: ${mt(x.saldo)}</b>${x.estado === "bloqueada" ? " (pulseira bloqueada: dirija-se ao caixa)" : ""}<br><span class="pequeno">${x.devolucao_ate ? "O saldo que sobrar devolve-se no caixa até " + data(x.devolucao_ate) + "." : "O saldo que sobrar devolve-se no caixa."}</span></div>`).join("");
+        $("#saldoPulseira").classList.remove("oculto"); } } catch {}
   }
 }
 </script>
