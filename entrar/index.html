@@ -37,17 +37,18 @@ const destino = (url) => url.startsWith("/bilhetes/") ? new URL(url.slice("/bilh
   : url.startsWith("/menu-cnb/") ? MENU + url : new URL(url, raiz).href;
 const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw error; return data; };
 
-function formPin(nomes) {
-  el.innerHTML = `<div class="cartao"><h2>Entrar</h2><p class="mudo">Escolha o seu nome e escreva o PIN.</p>
-    <label for="eNome">Nome</label><select id="eNome"><option value="">Escolher…</option>${nomes.map((n) => `<option>${esc(n.nome)}</option>`).join("")}</select>
+function formPin() {
+  el.innerHTML = `<div class="cartao"><h2>Entrar</h2><p class="mudo">Escreva o seu nome (como está na equipa) e o PIN.</p>
+    <label for="eNome">Nome</label><input id="eNome" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60">
     <label for="ePin">PIN</label><input id="ePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
     <p><button class="btn grande" id="eGo">Entrar</button></p><p id="eMsg" class="oculto"></p>
     <button class="troca" id="eEmail">Entrar com email e palavra-passe</button></div>`;
-  try { const u = localStorage.getItem("cnb-ultimo-nome"); if (u && nomes.some((n) => n.nome === u)) $("#eNome").value = u; } catch {}
+  try { const u = localStorage.getItem("cnb-ultimo-nome"); if (u) $("#eNome").value = u; } catch {}
+  if ($("#eNome").value) $("#ePin").focus();
   const go = async () => {
-    const nome = $("#eNome").value, pin = $("#ePin").value.trim(), msg = $("#eMsg"), b = $("#eGo");
+    const nome = $("#eNome").value.trim().replace(/\s+/g, " "), pin = $("#ePin").value.trim(), msg = $("#eMsg"), b = $("#eGo");
     const erro = (t) => { msg.className = "erro"; msg.textContent = t; };
-    if (!nome) return erro("Escolha o seu nome."); if (!/^\d{4,6}$/.test(pin)) return erro("O PIN tem 4 a 6 algarismos.");
+    if (!nome) return erro("Escreva o seu nome."); if (!/^\d{4,6}$/.test(pin)) return erro("O PIN tem 4 a 6 algarismos.");
     b.disabled = true; msg.className = "oculto";
     try {
       const r = await fetch(C.SUPABASE_URL + "/functions/v1/entrar", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + C.SUPABASE_ANON_KEY }, body: JSON.stringify({ nome, pin }) });
@@ -91,8 +92,7 @@ async function entrou(acabou) {
 async function inicio() {
   el.innerHTML = `<div class="cartao mudo">A abrir…</div>`;
   try { const { data } = await sb.auth.getSession(); if (data?.session) return entrou(false); } catch {}
-  try { formPin(await rpc("fn_entrada_nomes") || []); }
-  catch { el.innerHTML = `<div class="cartao"><h2>Sem ligação</h2><p>Não foi possível ligar ao servidor. Verifique a internet e tente de novo.</p><p><button class="btn" onclick="location.reload()">Tentar de novo</button></p></div>`; }
+  formPin();
 }
 inicio();
 </script>

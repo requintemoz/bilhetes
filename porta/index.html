@@ -181,7 +181,7 @@ async function teclaPin(k) { const i = $("#pin"); if (k === "⌫") i.value = i.v
 async function confirmarPin() { $("#pinErro").classList.add("oculto"); const pin = $("#pin").value; if (pin.length < 4) return;
   const s = await rpc("fn_staff_por_pin", { p_pin: pin });
   if (s === null) { $("#pinErro").textContent = "Sem rede: não é possível verificar o PIN agora."; $("#pinErro").classList.remove("oculto"); return; }
-  if (!s) { $("#pinErro").textContent = "PIN incorrecto."; $("#pinErro").classList.remove("oculto"); $("#pin").value = ""; return; }
+  if (!s || s.erro) { $("#pinErro").textContent = (s && s.erro) || "PIN incorrecto."; $("#pinErro").classList.remove("oculto"); $("#pin").value = ""; return; }
   estado.staff = s; guardar(); $("#pin").value = ""; $("#staffNome").textContent = s.nome; estado.evento ? (ecra("ecraOp"), aba("entrada")) : prepararConfig(); }
 
 // ---------- 3. configuração ----------
