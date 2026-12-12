@@ -145,7 +145,7 @@ let ctxAudio; function som(ok) {
 const ecra = (id) => { for (const e of ["ecraLogin", "ecraPin", "ecraConfig", "ecraOp"]) $("#" + e).classList.toggle("oculto", e !== id); };
 function aba(n) { estado.aba = n; for (const b of document.querySelectorAll(".abas button")) b.classList.toggle("act", b.dataset.aba === n);
   for (const a of ["Entrada", "Saida", "Procurar", "Mais"]) $("#aba" + a).classList.toggle("oculto", a.toLowerCase() !== n);
-  if (n === "entrada") { iniciarCamara(); estado.modoNfc = "ligar"; } else pararCamara();
+  if (n === "entrada") { iniciarCamara(); estado.modoNfc = "ligar"; iniciarNfc(); } else pararCamara();
   if (n === "saida") { estado.modoNfc = "mover"; iniciarNfc(); } }
 document.querySelectorAll(".abas button").forEach((b) => b.onclick = () => aba(b.dataset.aba));
 
@@ -287,13 +287,22 @@ async function moverPulseira(uid) {
   let r = await rpc("fn_mover_pulseira", { p_evento: estado.evento.id, p_uid: uid, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: estado.staff.id });
   if (r === null) r = moverOffline(uid, agora);
   else if (r.resultado === "ok" && estado.manifesto) { const p = estado.manifesto.pulseiras.find((x) => x.uid === uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase()); if (p) { p.dentro = r.dentro; guardar(); } }
-  if (r.resultado === "ok") mostrarResultado("ok", r.movimento === "saida" ? "SAÍDA" : "REENTRADA", [{ t: r.portador || "", c: "nome" }, { t: r.tipo || "", c: "tipo" }], r.cor_hex, r.offline ? "<div class='pequeno'>registado sem rede</div>" : "");
-  else mostrarResultado("nao", { pulseira_desconhecida: "PULSEIRA DESCONHECIDA", pulseira_desactivada: "PULSEIRA DESACTIVADA", reentrada_nao_permitida: "REENTRADA NÃO PERMITIDA", sem_lista: "SEM LISTA" }[r.resultado] || r.resultado, [{ t: r.portador || "", c: "nome" }]);
+  if (r.resultado === "ok") mostrarResultado("ok", { saida: "SAÍDA", entrada: "ENTRADA", reentrada: "REENTRADA" }[r.movimento] || "REENTRADA", [{ t: r.portador || "", c: "nome" }, { t: r.tipo || "", c: "tipo" }, ...linhaZona(r)], r.cor_hex,
+    (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>pulseira do jantar: entrada registada</div>" : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
+  else if (r.resultado === "sem_acesso_menor") mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Pulseira de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]);
+  else mostrarResultado("nao", { pulseira_desconhecida: "PULSEIRA DESCONHECIDA", pulseira_desactivada: "PULSEIRA DESACTIVADA", reentrada_nao_permitida: "REENTRADA NÃO PERMITIDA", sem_lista: "SEM LISTA", outro_evento: "PULSEIRA DE OUTRO EVENTO", anulado: "BILHETE ANULADO", por_pagar: "POR PAGAR", ja_usado: "JÁ ENTROU" }[r.resultado] || r.resultado, [{ t: r.portador || "", c: "nome" }]);
   carregarContadores();
 }
 function moverOffline(uid, agora) {
   const u = uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase(); const m = estado.manifesto; if (!m) return { resultado: "sem_lista" };
-  const p = m.pulseiras.find((x) => x.uid === u); if (!p) return { resultado: "pulseira_desconhecida" }; if (p.estado !== "ligada") return { resultado: "pulseira_desactivada" };
+  const p = m.pulseiras.find((x) => x.uid === u);
+  if (!p) { // pulseira do jantar com acesso a este evento (lista sem rede)
+    const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (!x) return { resultado: "pulseira_desconhecida" };
+    m.pulseiras.push({ uid: u, bilhete_id: x.bilhete_id, estado: "ligada", dentro: true });
+    estado.fila.push({ local_id: crypto.randomUUID(), op: "mover", uid: u, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); guardar(); actualizarLigacao();
+    return { resultado: "ok", movimento: "entrada", portador: x.portador, tipo: x.tipo, zona: x.zona, pulseira_de_outro_evento: true, offline: true };
+  }
+  if (p.estado !== "ligada") return { resultado: "pulseira_desactivada" };
   if (!p.dentro && !m.evento.reentrada_permitida) return { resultado: "reentrada_nao_permitida" };
   const mov = p.dentro ? "saida" : "reentrada"; p.dentro = !p.dentro;
   const b = m.bilhetes.find((x) => x.id === p.bilhete_id) || {}; const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
@@ -309,7 +318,7 @@ async function iniciarNfc() {
   try { const r = new NDEFReader(); await r.scan(); estado.nfc = r;
     r.onreading = (ev) => { const uid = (ev.serialNumber || "").replace(/:/g, "").toUpperCase(); if (!uid) return;
       if (!$("#res").classList.contains("oculto") && estado.modoNfc === "ligar" && estado.ultimoBilhete) ligarPulseira(uid);
-      else if (estado.aba === "saida") moverPulseira(uid); };
+      else if (estado.aba === "saida" || (estado.aba === "entrada" && $("#res").classList.contains("oculto"))) moverPulseira(uid); }; // na entrada: pulseira do jantar na rampa
     r.onreadingerror = () => {}; const e = $("#nfcEstadoSaida"); if (e) e.textContent = "NFC pronto. Aproxime a pulseira.";
   } catch (e) { const el = $("#nfcEstadoSaida"); if (el) el.textContent = "NFC indisponível (" + e.message + "). Use o UID manual."; }
 }
