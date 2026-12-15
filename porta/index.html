@@ -288,7 +288,7 @@ async function moverPulseira(uid) {
   if (r === null) r = moverOffline(uid, agora);
   else if (r.resultado === "ok" && estado.manifesto) { const p = estado.manifesto.pulseiras.find((x) => x.uid === uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase()); if (p) { p.dentro = r.dentro; guardar(); } }
   if (r.resultado === "ok") mostrarResultado("ok", { saida: "SAÍDA", entrada: "ENTRADA", reentrada: "REENTRADA" }[r.movimento] || "REENTRADA", [{ t: r.portador || "", c: "nome" }, { t: r.tipo || "", c: "tipo" }, ...linhaZona(r)], r.cor_hex,
-    (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>pulseira do jantar: entrada registada</div>" : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
+    (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>pulseira do jantar: entrada registada</div>" : "") + (r.consumivel_mesa ? `<div class='pequeno'>mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)</div>` : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
   else if (r.resultado === "sem_acesso_menor") mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Pulseira de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]);
   else mostrarResultado("nao", { pulseira_desconhecida: "PULSEIRA DESCONHECIDA", pulseira_desactivada: "PULSEIRA DESACTIVADA", reentrada_nao_permitida: "REENTRADA NÃO PERMITIDA", sem_lista: "SEM LISTA", outro_evento: "PULSEIRA DE OUTRO EVENTO", anulado: "BILHETE ANULADO", por_pagar: "POR PAGAR", ja_usado: "JÁ ENTROU" }[r.resultado] || r.resultado, [{ t: r.portador || "", c: "nome" }]);
   carregarContadores();

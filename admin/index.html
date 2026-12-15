@@ -397,6 +397,8 @@ async function vendas([evId]) {
   // mesas do evento (módulo de mesas), se o evento estiver ligado a uma planta
   let mesas = {}; try { mesas = (await rpc("mesas_das_encomendas", { p_encomendas: enc.map((e) => e.id) })) || {}; } catch { mesas = {}; }
   const temMesas = Object.keys(mesas).length > 0;
+  // mesas com bilhetes de adulto do jantar ligados (ocupam lugares da mesa)
+  let ligadas = {}; try { ligadas = (await rpc("fn_mesas_ligadas", { p_evento: evId })) || {}; } catch { ligadas = {}; }
   const mesaDe = (e) => { const m = mesas[e.id]; if (!m) return temMesas && e.estado === "paga" ? `<span class="mudo pequeno">sem mesa</span>` : ""; return m.mesa ? `<b>Mesa ${esc(m.mesa)}</b>${m.estado === "provisorio" ? "<br><span class='mudo pequeno'>provisório</span>" : ""}` : `<span class="mudo pequeno">por sentar</span>`; };
   app.innerHTML = `<div class="topo"><h1>Vendas</h1><select id="selEv" style="width:auto">${opt(evs, "id", (e) => e.nome, evId)}</select></div>
   <div class="cartao"><h2>Nova venda</h2><div class="grelha">
@@ -405,7 +407,10 @@ async function vendas([evId]) {
       <div id="vSocioBox" class="oculto">${campo("vSocio", "Número de sócio do Clube Náutico", "text", "", 'placeholder="confirme o cartão e as quotas em dia"')}</div>
       <p class="pequeno">Total: <b id="vTotal">0 MT</b><br><span id="vDetalhe" class="mudo"></span></p>
       <div id="vMesaBox" class="oculto aviso" style="margin:8px 0"><b>Mesa com consumível</b><br><span class="pequeno">Consumível incluído pela tabela: <b id="vMesaRegra">0 MT</b>. Fica como saldo comum da mesa nas pulseiras, ao entrar.</span>
-        ${gestao ? `<div id="vMesaJantar" class="pequeno" style="margin-top:6px"></div>
+        ${gestao ? `<div style="margin-top:8px"><b class="pequeno">Ligar a bilhetes de adulto do jantar</b><br><span class="mudo pequeno">Quem já pagou o jantar ocupa um lugar da mesa: entra com o bilhete e a pulseira do jantar, na zona VIP, e gasta do consumível da mesa. Só se emitem bilhetes novos para os lugares que sobram.</span>
+        <div id="vMesaJantar" class="pequeno" style="margin-top:4px"></div>
+        ${campo("vMesaCodigos", "Outros códigos de bilhetes do jantar (separados por vírgula)", "text", "", 'placeholder="ex.: 3FXAMKXM, 9S32M4UD" autocomplete="off"')}
+        <span id="vMesaLugares" class="pequeno"></span></div>
         <div class="linha" style="margin-top:6px"><span style="flex:1">${campo("vMesaTotal", "Total a pagar (MT)", "number", "", 'min="0" step="1"')}</span><span style="flex:1">${campo("vMesaCons", "Valor de consumível (MT)", "number", "", 'min="0" step="1"')}</span></div>
         ${campo("vMesaMotivo", "Motivo do desconto", "text", "", 'placeholder="ex.: cliente com bilhete do jantar"')}
         <span class="mudo pequeno">Só a gestão vê estes campos. Deixe os valores da tabela para vender sem desconto.</span>` : `<br><span class="mudo pequeno">Desconto na mesa: só a gestão (Carlos ou Maria).</span>`}</div>
@@ -424,9 +429,14 @@ async function vendas([evId]) {
   const temSocio = () => $$("[data-tipo]").some((i) => Number(i.value || 0) > 0 && precos.find((p) => p.tipo_bilhete_id === i.dataset.tipo)?.so_balcao);
   const mesaRegra = () => $$("[data-tipo]").reduce((t, i) => t + Number(i.value || 0) * (consTipo[i.dataset.tipo] || 0), 0);
   const mesa = { tabela: 0, regra: 0, mexeuTotal: false, mexeuCons: false };
+  const lerCodigos = (t) => [...new Set(String(t || "").split(/[\s,;]+/).map((x) => x.replace(/[^0-9A-Za-z]/g, "").toUpperCase()).filter(Boolean))];
+  const mesaLugares = () => $$("[data-tipo]").reduce((t, i) => t + ((consTipo[i.dataset.tipo] || 0) > 0 ? Number(i.value || 0) : 0), 0);
+  const mesaCodigos = () => !gestao || !(mesa.regra > 0) ? [] : [...new Set([...$$("[data-jantar]").filter((c) => c.checked).map((c) => c.dataset.jantar), ...lerCodigos(v("vMesaCodigos"))])];
+  const mesaResumo = () => { if (!gestao || !$("#vMesaLugares")) return; const l = mesaLugares(), n = mesaCodigos().length;
+    $("#vMesaLugares").innerHTML = !n ? "" : n > l ? `<b class="estado-cancelada">A mesa tem ${l} lugares: não pode ligar ${n} bilhetes do jantar.</b>` : `Lugares da mesa: <b>${l}</b>. Com bilhete do jantar: <b>${n}</b>. Bilhetes novos a emitir: <b>${l - n}</b>.`; };
   const mesaForm = (tabela) => { mesa.tabela = tabela; mesa.regra = mesaRegra(); $("#vMesaBox").classList.toggle("oculto", !(mesa.regra > 0)); $("#vMesaRegra").textContent = mt(mesa.regra);
     if (!gestao) return; if (!(mesa.regra > 0)) { mesa.mexeuTotal = mesa.mexeuCons = false; return; }
-    if (!mesa.mexeuTotal) $("#vMesaTotal").value = tabela; if (!mesa.mexeuCons) $("#vMesaCons").value = mesa.regra; };
+    if (!mesa.mexeuTotal) $("#vMesaTotal").value = tabela; if (!mesa.mexeuCons) $("#vMesaCons").value = mesa.regra; mesaResumo(); };
   const mesaAjuste = () => { if (!gestao || !(mesa.regra > 0)) return null; const total = Number(v("vMesaTotal")), cons = Number(v("vMesaCons"));
     return total !== mesa.tabela || cons !== mesa.regra ? { total, cons, motivo: v("vMesaMotivo") } : null; };
   const totalForm = () => { $("#vSocioBox").classList.toggle("oculto", !temSocio()); clearTimeout(cotT); cotT = setTimeout(async () => {
@@ -434,10 +444,11 @@ async function vendas([evId]) {
     if (!itens.length) { $("#vTotal").textContent = mt(0); $("#vDetalhe").textContent = ""; mesaForm(0); return; }
     try { const c = await rpc("fn_cotar_encomenda", { p_evento: evId, p_itens: itens, p_telemovel: v("vTel") || null }); $("#vTotal").textContent = mt(c.total); $("#vDetalhe").textContent = c.itens.map((x) => `${x.quantidade}× ${x.nome} a ${mt(x.preco_unitario)}`).join(", "); mesaForm(Number(c.total)); }
     catch { let t = 0; for (const i of itens) t += i.quantidade * Number(precos.find((p) => p.tipo_bilhete_id === i.tipo_bilhete_id)?.preco || 0); $("#vTotal").textContent = mt(t); $("#vDetalhe").textContent = ""; mesaForm(t); } }, 200); };
-  if (gestao) { $("#vMesaTotal").oninput = () => { mesa.mexeuTotal = true; }; $("#vMesaCons").oninput = () => { mesa.mexeuCons = true; }; }
+  if (gestao) { $("#vMesaTotal").oninput = () => { mesa.mexeuTotal = true; }; $("#vMesaCons").oninput = () => { mesa.mexeuCons = true; }; $("#vMesaCodigos").oninput = mesaResumo; }
   const mesaJantar = async () => { if (!gestao || !$("#vMesaJantar")) return; const t = v("vTel").replace(/\D/g, ""); if (t.length < 9) { $("#vMesaJantar").textContent = ""; return; }
-    try { const j = await rpc("fn_cliente_jantar", { p_evento: evId, p_telemovel: t }); const n = (j || []).reduce((a, x) => a + Number(x.bilhetes), 0);
-      $("#vMesaJantar").innerHTML = n ? `<b class="ok">Este cliente tem ${n} bilhete(s) de adulto pagos: ${(j || []).map((x) => esc(x.evento)).join(", ")}.</b>` : `<span class="mudo">Este telemóvel não tem bilhetes pagos do jantar.</span>`;
+    try { const j = (await rpc("fn_jantar_bilhetes_cliente", { p_evento: evId, p_telemovel: t })) || [], n = j.length;
+      $("#vMesaJantar").innerHTML = n ? `<div class="ok" style="margin:6px 0">Este cliente tem ${n} bilhete(s) de adulto pagos do jantar. Assinale os que ficam nesta mesa:</div>` + j.map((x) => `<div class="cx"><input type="checkbox" id="vj${esc(x.codigo)}" data-jantar="${esc(x.codigo)}" ${x.ligado ? "disabled" : ""}><label for="vj${esc(x.codigo)}" style="margin:0">${esc(x.codigo)}, ${esc(x.portador || "")} (${esc(x.tipo)})${x.ligado ? ", já ligado a uma mesa" : ""}</label></div>`).join("") : `<span class="mudo">Este telemóvel não tem bilhetes pagos do jantar. Se os bilhetes estão noutro nome, escreva os códigos abaixo.</span>`;
+      $$("[data-jantar]").forEach((c) => c.onchange = mesaResumo); mesaResumo();
       if (n && !v("vMesaMotivo")) $("#vMesaMotivo").value = "Cliente com bilhete do jantar"; } catch { $("#vMesaJantar").textContent = ""; } };
   $$("[data-tipo]").forEach((i) => i.oninput = totalForm);
   $$("[name=vPago]").forEach((r) => r.onchange = () => $("#vPagoCampos").classList.toggle("oculto", !$("#vPagoSim").checked));
@@ -450,7 +461,8 @@ async function vendas([evId]) {
     if (pago === null) return mostrarErro($("#vMsg"), "Indique se o cliente já pagou.");
     if (temSocio() && !v("vSocio")) return mostrarErro($("#vMsg"), "Preço de sócio: escreva o número de sócio do Clube Náutico, depois de ver o cartão e as quotas em dia.");
     if (pago && precisaRef(v("vMeio")) && !v("vRef")) return mostrarErro($("#vMsg"), "Escreva a referência que vem no comprovativo.");
-    const aj = mesaAjuste();
+    const aj = mesaAjuste(), cods = mesaCodigos();
+    if (cods.length > mesaLugares()) return mostrarErro($("#vMsg"), `A mesa tem ${mesaLugares()} lugares: não pode ligar ${cods.length} bilhetes do jantar.`);
     if (aj) { if (!(aj.total >= 0) || aj.total > mesa.tabela) return mostrarErro($("#vMsg"), `O total a pagar tem de ficar entre 0 e ${mt(mesa.tabela)} (preço de tabela).`);
       if (!(aj.cons >= 0) || aj.cons > aj.total) return mostrarErro($("#vMsg"), "O consumível tem de ficar entre 0 e o total a pagar.");
       if (!aj.motivo) return mostrarErro($("#vMsg"), "Escreva o motivo do desconto.");
@@ -459,30 +471,40 @@ async function vendas([evId]) {
     let r = null;
     try {
       r = await rpc("fn_criar_encomenda", { p: { evento_id: evId, cliente: { telemovel: v("vTel"), nome: v("vNome"), email: v("vEmail") }, itens, canal: "assistida", entrega: v("vEntrega"), codigo_promo: v("vPromo") || null, observacoes: v("vObs"), socio_numero: temSocio() ? v("vSocio") : null } });
+      if (cods.length) await rpc("fn_mesa_ligar_jantar", { p_encomenda: r.encomenda_id, p_codigos: cods });
       if (aj) { const a = await rpc("fn_ajustar_mesa", { p_encomenda: r.encomenda_id, p_total: aj.total, p_consumivel: aj.cons, p_motivo: aj.motivo }); r.total = a.total; }
       if (pago) { await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: meioEnum(v("vMeio")), p_referencia: v("vRef") || null, p_documento_fiscal: null }); await registarMeioLoy("venda", r.encomenda_id, v("vMeio")); }
     } catch (e) {
       $("#btnVender").disabled = false;
       if (!r) return mostrarErro($("#vMsg"), e);
-      await vendas([evId]); mostrarErro($("#vMsg"), `A venda ficou registada como reserva, pelo preço de tabela ou sem pagamento confirmado. Veja-a na lista abaixo. Erro: ${e.message}`); return;
+      await vendas([evId]); mostrarErro($("#vMsg"), `A venda ficou registada como reserva, mas falta a ligação ao jantar, o desconto ou a confirmação do pagamento. Veja-a na lista abaixo e complete em "Mesa: desconto e jantar". Erro: ${e.message}`); return;
     }
-    await vendas([evId]); $("#vMsg").className = "ok"; $("#vMsg").textContent = `Venda registada (${mt(r.total)}${pago ? ", paga" : `, reservada até ${data(r.expira_em)}`}).`;
+    await vendas([evId]); $("#vMsg").className = "ok"; $("#vMsg").textContent = `Venda registada (${mt(r.total)}${pago ? ", paga" : `, reservada até ${data(r.expira_em)}`}${cods.length ? `, ${cods.length} lugar(es) com bilhete do jantar` : ""}).`;
     depoisDeAccao(r.encomenda_id, null);
   };
   const regraDe = (e) => (e.itens || []).reduce((t, i) => t + Number(i.quantidade) * Number(i.tipo?.consumivel_por_pessoa || 0), 0);
   const consDe = (e) => e.consumivel != null ? Number(e.consumivel) : regraDe(e);
   const desenhar = (f) => { const linhas = enc.filter((e) => !f || (f === "minhas" ? e.criado_por === eu.id : f === "verificar" ? e.estado === "reservada" && (e.comprovativos || []).some((k) => k.estado === "pendente") : e.estado === f));
     $("#tabEnc").innerHTML = `<tr><th>Quando</th><th>Cliente</th><th>Bilhetes</th><th>Total</th><th>Estado</th><th>Entrega</th>${temMesas ? "<th>Mesa</th>" : ""}<th></th></tr>` + (linhas.map((e) => `<tr><td class="pequeno">${data(e.criado_em)}<br><span class="mudo">${e.canal === "online" ? "online" : "vendido por " + esc(e.vendedor?.nome || "—")}${e.vendedor?.perfil === "promotor" ? " (promotor)" : ""}</span></td><td><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.cliente?.telemovel))}</span>${e.socio_numero ? `<br><span class="pequeno">Sócio n.º ${esc(e.socio_numero)}</span>` : ""}${e.observacoes ? `<br><span class="mudo pequeno">${esc(e.observacoes)}</span>` : ""}</td>
-    <td class="pequeno">${(e.itens || []).map((i) => `${i.quantidade}× ${esc(i.tipo?.nome)}`).join(", ")}${e.bilhetes?.length ? "<br>" + e.bilhetes.map((b) => `<a href="../b/?t=${b.token}" target="_blank" class="${b.estado === "anulado" ? "estado-anulado" : ""}">${b.codigo_curto}</a>`).join(" ") : ""}</td>
+    <td class="pequeno">${(e.itens || []).map((i) => `${i.quantidade}× ${esc(i.tipo?.nome)}`).join(", ")}${e.bilhetes?.length ? "<br>" + e.bilhetes.map((b) => `<a href="../b/?t=${b.token}" target="_blank" class="${b.estado === "anulado" ? "estado-anulado" : ""}">${b.codigo_curto}</a>`).join(" ") : ""}${ligadas[e.id]?.length ? `<br><span class="pequeno">Do jantar (${ligadas[e.id].length}): ${ligadas[e.id].map((b) => esc(b.codigo)).join(", ")}</span>` : ""}</td>
     <td>${mt(e.total)}${Number(e.desconto_manual) > 0 ? `<br><span class="pequeno">desconto ${mt(e.desconto_manual)}${e.desconto_motivo ? ": " + esc(e.desconto_motivo) : ""}</span>` : ""}${consDe(e) > 0 || e.consumivel != null ? `<br><span class="pequeno">consumível ${mt(consDe(e))}</span>` : ""}${e.meio_pagamento ? `<br><span class="mudo pequeno">${esc(e.meio_loyverse || MEIO_NOME[e.meio_pagamento] || e.meio_pagamento)} ${esc(e.referencia_pagamento || "")}${e.confirmou?.nome ? `<br>confirmado por ${esc(e.confirmou.nome)}` : ""}</span>` : ""}</td><td><span class="estado-${e.estado}">${e.estado}</span><br><span class="mudo pequeno">${e.termos_aceites_em ? "termos ✔" : "termos por aceitar"}</span>${htmlComps(e)}</td><td>${e.entrega}${e.levantado_em ? "<br><span class='mudo pequeno'>levantado</span>" : ""}</td>${temMesas ? `<td>${mesaDe(e)}</td>` : ""}
-    <td class="acc">${e.estado === "reservada" ? `<button class="btn" data-pagar="${e.id}">Confirmar pagamento</button>` : ""}${["reservada", "paga"].includes(e.estado) && !String(e.cliente?.telemovel || "").startsWith("+000") ? `<button class="btn verde" data-wa="${e.id}">WhatsApp</button>` : ""}${e.estado === "paga" && e.entrega === "levantamento" && !e.levantado_em ? `<button class="btn sec" data-levantar="${e.id}">Levantado</button>` : ""}${e.bilhetes?.some((b) => b.estado === "emitido") ? `<button class="btn sec" data-bilhetes="${e.id}">Bilhetes</button>` : ""}${gestao && regraDe(e) > 0 && ["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-mesa="${e.id}">Desconto da mesa</button>` : ""}<button class="btn sec" data-termos="${e.token_publico}">Ligação termos</button>${["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-cancelar="${e.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mudo">Sem vendas.</td></tr>`);
+    <td class="acc">${e.estado === "reservada" ? `<button class="btn" data-pagar="${e.id}">Confirmar pagamento</button>` : ""}${["reservada", "paga"].includes(e.estado) && !String(e.cliente?.telemovel || "").startsWith("+000") ? `<button class="btn verde" data-wa="${e.id}">WhatsApp</button>` : ""}${e.estado === "paga" && e.entrega === "levantamento" && !e.levantado_em ? `<button class="btn sec" data-levantar="${e.id}">Levantado</button>` : ""}${e.bilhetes?.some((b) => b.estado === "emitido") ? `<button class="btn sec" data-bilhetes="${e.id}">Bilhetes</button>` : ""}${gestao && regraDe(e) > 0 && ["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-mesa="${e.id}">Mesa: desconto e jantar</button>` : ""}<button class="btn sec" data-termos="${e.token_publico}">Ligação termos</button>${["reservada", "paga"].includes(e.estado) ? `<button class="btn sec" data-cancelar="${e.id}">Cancelar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mudo">Sem vendas.</td></tr>`);
     $$("[data-pagar]").forEach((b) => b.onclick = () => confirmarPagamento(enc.find((x) => x.id === b.dataset.pagar), evId));
     $$("[data-mesa]").forEach((b) => b.onclick = () => { const e = enc.find((x) => x.id === b.dataset.mesa); const tabela = Number(e.total) + Number(e.desconto_manual || 0), paga = e.estado === "paga";
-      dialogo(`<h2>Desconto da mesa</h2><p><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">Preço de tabela ${mt(tabela)}, consumível pela tabela ${mt(regraDe(e))}.</span></p>
+      const ligAntes = (ligadas[e.id] || []).map((x) => x.codigo), emitidos = (e.bilhetes || []).length > 0, lugares = (e.itens || []).reduce((t, i) => t + (Number(i.tipo?.consumivel_por_pessoa || 0) > 0 ? Number(i.quantidade) : 0), 0);
+      dialogo(`<h2>Mesa: desconto e bilhetes do jantar</h2><p><b>${esc(e.cliente?.nome)}</b><br><span class="mudo pequeno">Preço de tabela ${mt(tabela)}, consumível pela tabela ${mt(regraDe(e))}.</span></p>
         ${campo("mTotal", "Total a pagar (MT)", "number", e.total, 'min="0" step="1"' + (paga ? " disabled" : ""))}${paga ? `<p class="mudo pequeno">A venda já está paga: só se pode mudar o consumível.</p>` : ""}
         ${campo("mCons", "Valor de consumível (MT)", "number", consDe(e), 'min="0" step="1"')}${campo("mMotivo", "Motivo do desconto", "text", e.desconto_motivo || "")}
+        ${campo("mCodigos", `Códigos dos bilhetes de adulto do jantar nesta mesa de ${lugares} lugares (separados por vírgula)`, "text", ligAntes.join(", "), 'autocomplete="off"' + (emitidos ? " disabled" : ""))}
+        <p class="mudo pequeno">${emitidos ? "Os bilhetes desta mesa já foram emitidos: a ligação ao jantar já não se altera. Para a mudar, cancele a venda e registe-a de novo." : "Quem tem bilhete do jantar ocupa um lugar da mesa: entra com o bilhete e a pulseira do jantar, na zona VIP, e gasta do consumível da mesa. Só se emitem bilhetes novos para os lugares que sobram."}</p>
         <p><button class="btn" id="mOk">Guardar</button></p><p id="mMsg" class="oculto"></p>`,
-        () => { $("#mOk").onclick = async () => { try { await rpc("fn_ajustar_mesa", { p_encomenda: e.id, p_total: Number(v("mTotal")), p_consumivel: Number(v("mCons")), p_motivo: v("mMotivo") || null }); $("#dlg").close(); await vendas([evId]); } catch (er) { mostrarErro($("#mMsg"), er); } }; }); });
+        () => { $("#mOk").onclick = async () => { try {
+          const cods = lerCodigos(v("mCodigos")), mudouLig = !emitidos && [...cods].sort().join() !== [...ligAntes].sort().join();
+          const mudouAj = Number(v("mTotal")) !== Number(e.total) || Number(v("mCons")) !== consDe(e) || (v("mMotivo") || "") !== (e.desconto_motivo || "");
+          if (mudouLig && cods.length > lugares) return mostrarErro($("#mMsg"), `A mesa tem ${lugares} lugares: não pode ligar ${cods.length} bilhetes do jantar.`);
+          if (mudouLig) await rpc("fn_mesa_ligar_jantar", { p_encomenda: e.id, p_codigos: cods });
+          if (mudouAj) await rpc("fn_ajustar_mesa", { p_encomenda: e.id, p_total: Number(v("mTotal")), p_consumivel: Number(v("mCons")), p_motivo: v("mMotivo") || null });
+          $("#dlg").close(); await vendas([evId]); } catch (er) { mostrarErro($("#mMsg"), er); await vendas([evId]).catch(() => {}); } }; }); });
     $$("#tabEnc [data-vercomp]").forEach((b) => b.onclick = () => verComprovativo(b.dataset.vercomp));
     $$("#tabEnc [data-recusar]").forEach((b) => b.onclick = async () => { const m = prompt("Porque não aceita este comprovativo? (o cliente vê esta frase e pode enviar outro)\nEx.: o valor ainda não entrou na conta; o valor não corresponde; a imagem não se lê."); if (!m) return;
       try { await rpc("fn_recusar_comprovativo", { p_comprovativo: b.dataset.recusar, p_motivo: m }); await vendas([evId]); actualizarBadgeComp(); } catch (er) { alert(er.message); } });
