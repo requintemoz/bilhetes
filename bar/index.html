@@ -137,7 +137,7 @@ async function cobrar(uid) {
   try {
     const r = await rpc("fn_cashless_consumir", { p_evento: EV.id, p_uid: uid, p_itens: itens, p_pedido: PEDIDO, p_posto: LS.get("posto", "Bar 1") });
     CART = []; PEDIDO = null; conta();
-    ecra(r.alerta ? "aviso" : "ok", `<h1>PAGO</h1><p class="grande">${mt(r.total)}</p><p>Saldo que fica: <b>${mt(r.saldo)}</b>${r.portador ? `<br>${esc(r.portador)}` : ""}</p>
+    ecra(r.alerta ? "aviso" : "ok", `<h1>PAGO</h1><p class="grande">${mt(r.total)}</p><p>Saldo que fica: <b>${mt(r.saldo)}</b>${r.saldo_mesa != null ? `<br><small>mesa ${mt(r.saldo_mesa)}, pulseira ${mt(r.saldo_proprio)}</small>` : ""}${r.portador ? `<br>${esc(r.portador)}` : ""}</p>
       ${r.alerta ? `<p><b>Atenção:</b> esta pulseira foi usada noutro bar há menos de um minuto. Confira com o cliente e avise o caixa.</p>` : ""}
       <button class="btn" id="okFechar">Nova conta</button>`);
     $("#okFechar").onclick = fecharEcra;
@@ -152,7 +152,7 @@ function ecraErro(msg, repetir) {
 }
 $("#saldo").onclick = () => pedirPulseira("Ver saldo", async (uid) => {
   try { const r = await rpc("fn_cashless_ler", { p_evento: EV.id, p_uid: uid });
-    ecra(r.estado === "activa" ? "ok" : "aviso", `<h1>${mt(r.saldo)}</h1><p>${r.estado === "nova" ? "Pulseira sem saldo: carregue no caixa." : r.estado === "activa" ? "Saldo disponível" : "Pulseira " + esc(r.estado) + ": encaminhe para o caixa."}${r.portador ? `<br>${esc(r.portador)}` : ""}</p><button class="btn" id="sFechar">Voltar</button>`);
+    ecra(r.estado === "activa" ? "ok" : "aviso", `<h1>${mt(r.saldo)}</h1><p>${r.estado === "nova" || (r.estado === "activa" && !(r.saldo > 0)) ? "Pulseira sem saldo: carregue no caixa." : r.estado === "activa" ? (r.saldo_mesa != null ? `Saldo disponível<br><small>consumível da mesa ${mt(r.saldo_mesa)}, pulseira ${mt(r.saldo_proprio)}</small>` : "Saldo disponível") : "Pulseira " + esc(r.estado) + ": encaminhe para o caixa."}${r.portador ? `<br>${esc(r.portador)}` : ""}</p><button class="btn" id="sFechar">Voltar</button>`);
     $("#sFechar").onclick = fecharEcra; } catch (e) { ecraErro(e.message); } });
 $("#limpar").onclick = () => { if (!confirm("Limpar a conta?")) return; CART = []; PEDIDO = null; conta(); };
 $("#sair").onclick = async () => { try { await sb.auth.signOut(); } catch {} location.href = "../entrar/?para=bar"; };

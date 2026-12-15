@@ -270,7 +270,7 @@ async function ligarPulseira(uid) {
   if (r === null) r = ligarOffline(b.bilhete_id, uid, agora);
   else if (r.resultado === "ok" && estado.manifesto) { estado.manifesto.pulseiras.push({ uid: r.uid, bilhete_id: b.bilhete_id, estado: "ligada", dentro: true }); guardar(); }
   const p = $("#nfcPasso"); if (!p) return;
-  if (r.resultado === "ok") { p.textContent = "Pulseira ligada ✔"; p.className = ""; som(true); setTimeout(fecharResultado, 900); }
+  if (r.resultado === "ok") { p.textContent = "Pulseira ligada ✔" + (r.consumivel_mesa ? ` Mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)` : ""); p.className = ""; som(true); setTimeout(fecharResultado, r.consumivel_mesa ? 2500 : 900); }
   else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!" }[r.resultado] || r.resultado; p.className = ""; som(false); }
 }
 function ligarOffline(bilheteId, uid, agora) {

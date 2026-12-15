@@ -67,7 +67,7 @@ else {
     $("#bilhete").classList.remove("oculto"); document.title = `Bilhete · ${b.evento}`;
     // saldo da pulseira (cashless), só quando está ligado no evento
     try { const { data: sp } = await sb.rpc("fn_cashless_saldo_publico", { p_token: t });
-      if (sp && sp.length) { $("#saldoPulseira").innerHTML = sp.map((x) => `<div class="aviso" style="background:#ecfdf5;color:#065f46"><b>Saldo da pulseira: ${mt(x.saldo)}</b>${x.estado === "bloqueada" ? " (pulseira bloqueada: dirija-se ao caixa)" : ""}<br><span class="pequeno">${x.devolucao_ate ? "O saldo que sobrar devolve-se no caixa até " + data(x.devolucao_ate) + "." : "O saldo que sobrar devolve-se no caixa."}</span></div>`).join("");
+      if (sp && sp.length) { $("#saldoPulseira").innerHTML = sp.map((x) => `<div class="aviso" style="background:#ecfdf5;color:#065f46">${x.saldo_mesa != null ? `<b>Consumível da mesa por gastar: ${mt(x.saldo_mesa)}</b><br><span class="pequeno">É um saldo comum da mesa: qualquer pulseira da mesa o pode gastar. Não se devolve em dinheiro.</span><br>` : ""}<b>Saldo da pulseira: ${mt(x.saldo)}</b>${x.estado === "bloqueada" ? " (pulseira bloqueada: dirija-se ao caixa)" : ""}<br><span class="pequeno">${x.devolucao_ate ? "O saldo que sobrar devolve-se no caixa até " + data(x.devolucao_ate) + "." : "O saldo que sobrar devolve-se no caixa."}</span></div>`).join("");
         $("#saldoPulseira").classList.remove("oculto"); } } catch {}
   }
 }
