@@ -10,6 +10,7 @@
   nav{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 14px}nav a{padding:8px 12px;border-radius:10px;text-decoration:none;color:#374151;font-weight:600;font-size:.92rem}nav a.act{background:#fff;border:1px solid var(--borda);color:var(--azul-escuro)}
   .grelha{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
   .kpi b{display:block;font-size:1.6rem}
+  .kpi .det{margin-top:10px;font-size:.9rem}.kpi .det b{display:inline;font-size:inherit}.kpi .det table{width:100%;margin:6px 0 10px}.kpi .det td,.kpi .det th{padding:4px 6px}.kpi .det .n{text-align:right;white-space:nowrap}.kpi .det tr.tot td{font-weight:700;border-top:2px solid #cbd5e1}.kpi .det p{margin:6px 0}
   .tabs{display:flex;gap:6px;margin:8px 0}.tabs button{background:#fff;border:1px solid var(--borda);border-radius:999px;padding:6px 12px;font-weight:600}.tabs button.act{background:var(--azul);color:#fff;border-color:var(--azul)}
   .estado-paga{color:var(--verde);font-weight:700}.estado-reservada{color:var(--amarelo);font-weight:700}.estado-cancelada,.estado-reembolsada,.estado-anulado{color:var(--vermelho)}
   dialog{border:0;border-radius:16px;padding:0;width:min(640px,96vw)}dialog .cartao{margin:0;border:0}dialog::backdrop{background:rgba(0,0,0,.4)}
@@ -311,9 +312,19 @@ async function painel() {
   const r = await q(sb.from("v_conciliacao_evento").select("*"));
   const evs = await eventosLista(); const por = Object.fromEntries(r.map((x) => [x.evento_id, x]));
   const nWa = podeVer("whatsapp") ? await actualizarBadge() : 0;
+  // vendas pagas por área, totais de bilhetes, mesa e consumo mínimo, e mesas por tamanho (migração 0091)
+  let det = {}; try { det = (await rpc("fn_painel_detalhe")) || {}; } catch { det = {}; }
+  const pl = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
+  const detalhe = (d) => { if (!d || !(d.areas || []).length) return "";
+    const tb = d.areas.reduce((t, a) => t + Number(a.bilhetes), 0), temMesa = Number(d.mesas_n) > 0, pp = d.mesas_por_pagar || {}, j = d.de_outro_evento, cv = d.convites || {};
+    return `<div class="det"><table><tr><th>Vendas pagas</th><th class="n">Bilhetes</th><th class="n">Valor</th></tr>${d.areas.map((a) => `<tr><td>${esc(a.area)}</td><td class="n">${a.bilhetes}${a.mesa ? " lugares" : ""}</td><td class="n">${mt(a.valor)}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td class="n">${tb}</td><td class="n">${mt(d.receita)}</td></tr></table>
+      ${temMesa || Number(pp.mesas) > 0 ? `<table><tr><th>Do total pago</th><th class="n">Valor</th></tr><tr><td>Bilhetes (${d.bilhetes_n})</td><td class="n">${mt(d.bilhetes_valor)}</td></tr><tr><td>Mesas, sem o consumo (${pl(d.mesas_n, "mesa", "mesas")})</td><td class="n">${mt(d.mesa_valor)}</td></tr><tr><td>Consumo mínimo das mesas</td><td class="n">${mt(d.consumo)}</td></tr></table>
+      <p><b>Mesas pagas:</b> ${d.mesas_n}, com ${pl(d.mesa_pessoas, "pessoa", "pessoas")}${(d.mesas || []).length ? ` (${d.mesas.map((m) => `${pl(m.mesas, "mesa", "mesas")} de ${m.pessoas}`).join(", ")})` : ""}.${Number(pp.mesas) > 0 ? ` Por pagar: ${pl(pp.mesas, "mesa", "mesas")}, com ${pl(pp.pessoas, "pessoa", "pessoas")}.` : ""}</p>` : ""}
+      ${Number(cv.total) > 0 && (cv.normal || cv.vip) ? `<p><b>Convites:</b> ${cv.normal} na zona normal, ${cv.vip} na zona VIP.</p>` : ""}
+      ${j ? `<p class="mudo"><b>Com o bilhete do jantar:</b> ${pl(j.total, "adulto", "adultos")} com entrada neste evento (${j.normal} na zona normal, ${j.vip} na zona VIP com passagem paga, ${j.mesa} em mesas, já contados em VIP com mesa).</p>` : ""}</div>`; };
   app.innerHTML = `<h1>Painel</h1>${nWa ? `<div class="aviso-wa"><span><b>${nWa}</b> ${nWa === 1 ? "mensagem" : "mensagens"} de WhatsApp por enviar</span><a class="btn verde" href="#whatsapp">Ver e enviar</a></div>` : ""}<div class="grelha">` + evs.filter((e) => e.estado !== "encerrado" && e.estado !== "cancelado").map((e) => { const c = por[e.id] || {}; return `<div class="cartao kpi"><div class="mudo">${dataCurta(e.inicio_em)} · <span class="etiqueta">${e.estado}</span></div><h3>${esc(e.nome)}</h3>
     <div class="linha"><div><b>${c.bilhetes_emitidos ?? 0}</b><span class="mudo pequeno">bilhetes</span></div><div><b>${mt(c.receita)}</b><span class="mudo pequeno">receita líquida</span></div><div><b>${c.validados ?? 0}</b><span class="mudo pequeno">entraram</span></div></div>
-    <div class="mudo pequeno">${c.reservas_por_pagar ?? 0} reservas por pagar · ${c.convites ?? 0} convites · ${c.envios_falhados ?? 0} envios falhados</div>
+    <div class="mudo pequeno">${c.reservas_por_pagar ?? 0} reservas por pagar · ${c.convites ?? 0} convites · ${c.envios_falhados ?? 0} envios falhados</div>${detalhe(det[e.id])}
     <p class="acc"><a class="btn" href="#vendas/${e.id}">Vendas</a>${podeVer("eventos") ? `<a class="btn sec" href="#eventos/${e.id}">Editar</a>` : ""}<a class="btn sec" href="../comprar/?e=${e.slug}" target="_blank">Página de compra</a></p></div>`; }).join("") + `</div>`;
 }
 
