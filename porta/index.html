@@ -24,7 +24,7 @@
   .resultado .mesa{font-size:2.4rem;background:rgba(255,255,255,.18);border-radius:12px;padding:4px 18px;letter-spacing:1px}
   .resultado .btn{width:100%;max-width:420px;background:#fff;color:#111827}
   .resultado .zona{font-size:2.2rem;font-weight:900;border-radius:12px;padding:6px 22px;letter-spacing:1px;border:4px solid #fff}
-  .resultado .zona-vip{background:#fff;color:#b91c1c}.resultado .zona-normal{background:#1d4ed8;color:#fff}
+  .resultado .zona-vip{background:#fff;color:#b91c1c}.resultado .zona-vvip{background:#1a0f08;color:#e7c06a}.resultado .zona-normal{background:#1d4ed8;color:#fff}
   .estado{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:700}
   .on{background:#14532d;color:#bbf7d0}.off{background:#7f1d1d;color:#fecaca}
   .contadores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.contadores div{background:#0f172a;border-radius:10px;padding:10px;text-align:center}.contadores b{display:block;font-size:1.6rem}
@@ -236,7 +236,7 @@ async function validarOffline(codigo, agora) {
 // zona do bilhete (Réveillon na rampa): vem do servidor ou, sem rede, do tipo na lista local
 function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruzado-(vip|normal)$/.test(t.id || "")) return t.id.slice(8);
   const i = (t.instrucao || "").toLowerCase(); return i.startsWith("zona vip") ? "vip" : i.startsWith("zona normal") ? "normal" : null; }
-function linhaZona(r) { return r.zona ? [{ t: r.zona === "vip" ? "ZONA VIP" : "ZONA NORMAL", c: "zona zona-" + r.zona }] : []; }
+function linhaZona(r) { return r.zona ? [{ t: r.zona === "vvip" ? "ZONA VVIP" : r.zona === "vip" ? "ZONA VIP" : "ZONA NORMAL", c: "zona zona-" + r.zona }] : []; }
 function apresentarValidacao(r) {
   const nomeInst = r.instrucao ? `<div class="tipo">${r.instrucao}</div>` : "";
   const off = r.offline ? `<div class="pequeno">registado sem rede</div>` : "";
