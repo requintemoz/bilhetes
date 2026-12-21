@@ -254,6 +254,7 @@ function apresentarValidacao(r) {
     case "por_pagar": mostrarResultado("nao", "POR PAGAR", [{ t: r.portador || "", c: "nome" }, { t: "A encomenda não está paga", c: "tipo" }]); break;
     case "sem_acesso_menor": mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]); break;
     case "outro_evento": mostrarResultado("nao", "OUTRO EVENTO", [{ t: "Este bilhete não é deste evento", c: "tipo" }]); break;
+    case "impresso_nao_vendido": mostrarResultado("nao", r.anulado ? "BILHETE ANULADO" : "BILHETE NÃO VENDIDO", [{ t: `Bilhete impresso ${r.serie || ""}`, c: "nome" }, { t: r.anulado ? "Este bilhete foi anulado (perdido ou roubado)" : "Este bilhete impresso não foi vendido no caixa. Encaminhe para o caixa.", c: "tipo" }]); break;
     case "sem_lista": mostrarResultado("aviso", "SEM REDE E SEM LISTA", [{ t: "Descarregue a lista de bilhetes quando houver rede", c: "tipo" }]); break;
     default: mostrarResultado("nao", "NÃO ENCONTRADO", [{ t: "Código não existe", c: "tipo" }]);
   }

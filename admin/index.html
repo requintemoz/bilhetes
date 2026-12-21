@@ -154,6 +154,10 @@ async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
   try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 async function caixa() {
   app.innerHTML = `<div class="topo"><h1>Caixa</h1></div>
+  <div class="cartao"><h2>Vender bilhete impresso</h2>
+    <p class="mudo pequeno">Escreva o código impresso por baixo do QR (8 letras) ou leia o QR. O bilhete só passa a válido na porta depois de vendido aqui. O cliente leva o bilhete em papel; não recebe WhatsApp.</p>
+    <div class="linha"><input id="impCod" placeholder="Código do bilhete impresso" style="flex:1;text-transform:uppercase"><button class="btn" id="impVer">Procurar</button></div>
+    <div id="impRes"></div><p id="impStock" class="mudo pequeno"></p></div>
   <div class="cartao"><h2>Passagem a VIP (Réveillon na rampa)</h2>
     <p class="mudo pequeno">Para quem tem bilhete de adulto do jantar e quer passar da zona normal à zona VIP. Cobra-se a diferença do lote em vigor e o mesmo bilhete fica VIP. Os bilhetes de jovem e de criança não entram na rampa.</p>
     <div class="linha"><input id="vipCod" placeholder="Código do bilhete (ex.: SD8VF3D7)" style="flex:1;text-transform:uppercase"><button class="btn" id="vipVer">Procurar</button></div>
@@ -162,7 +166,37 @@ async function caixa() {
     <p class="mudo pequeno">Vendas e passagens a VIP já confirmadas aqui que ainda não foram lançadas no POS. Lance cada uma no Loyverse (escreva "rev" no POS) e carregue em "Registado". As vendas feitas no próprio POS também aparecem: basta marcá-las.</p>
     <div id="loyLista"><p class="mudo">A carregar…</p></div></div>`;
   $("#vipVer").onclick = vipProcurar; $("#vipCod").addEventListener("keydown", (e) => { if (e.key === "Enter") vipProcurar(); });
+  $("#impVer").onclick = impProcurar; $("#impCod").addEventListener("keydown", (e) => { if (e.key === "Enter") impProcurar(); });
   await loyListar();
+}
+const ZONA_IMP = { normal: "Zona normal", vip: "Zona VIP", vvip: "Zona VVIP" };
+async function impStock(evento) { try { const r = await rpc("fn_impressos_resumo", { p_evento: evento });
+  $("#impStock").textContent = "Impressos deste evento: " + r.map((z) => `${ZONA_IMP[z.zona]} ${z.vendidos} vendidos, ${z.stock} por vender${z.anulados ? ", " + z.anulados + " anulados" : ""}`).join("; ") + "."; } catch {} }
+async function impProcurar() {
+  const cod = $("#impCod").value.trim(), box = $("#impRes"); if (cod.length < 6) return;
+  box.innerHTML = "<p class='mudo'>A procurar…</p>";
+  let r; try { r = await rpc("fn_impresso_ver", { p_codigo: cod }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  if (!r.encontrado) { box.innerHTML = `<p class="erro">Bilhete impresso não encontrado. Confirme o código.</p>`; return; }
+  impStock(r.evento_id);
+  const cab = `<p><b>${esc(r.serie)}</b>, ${esc(ZONA_IMP[r.zona])} <span class="mudo pequeno">${esc(r.codigo_curto)}</span></p>`;
+  if (r.estado !== "stock") { box.innerHTML = cab + `<p class="erro">${r.estado === "vendido" ? "Já vendido em " + data(r.vendido_em) + "." : "Anulado: " + esc(r.anulado_motivo || "")}</p>`; return; }
+  if (!r.tipo_bilhete_id || !r.activo) { box.innerHTML = cab + `<p class="erro">Esta zona ainda não está à venda no sistema.</p>`; return; }
+  let preco = null; try { const c = await rpc("fn_cotar_encomenda", { p_evento: r.evento_id, p_itens: [{ tipo_bilhete_id: r.tipo_bilhete_id, quantidade: 1 }], p_telemovel: null }); preco = c.total; } catch {}
+  box.innerHTML = cab + `<p style="font-size:1.4rem">Preço actual: <b>${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
+    <div class="linha"><input id="impTel" placeholder="Telemóvel do cliente" style="flex:1"><input id="impNome" placeholder="Nome do cliente" style="flex:1"></div>
+    <div class="linha"><select id="impMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
+    <input id="impRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><input id="impPromo" placeholder="Código promocional" style="width:170px;text-transform:uppercase"></div>
+    <p><button class="btn" id="impOk">Recebi o pagamento: vender ${esc(r.serie)}</button></p><p id="impMsg" class="oculto"></p>`;
+  $("#impOk").onclick = async () => { const meio = $("#impMeio").value, ref = $("#impRef").value.trim(), msg = $("#impMsg");
+    if (precisaRef(meio) && !ref) { msg.textContent = "Indique a referência do pagamento."; msg.className = "erro"; return; }
+    if (!$("#impTel").value.trim()) { msg.textContent = "Indique o telemóvel do cliente."; msg.className = "erro"; return; }
+    if (!confirm(`Confirmar a venda do bilhete ${r.serie} (${ZONA_IMP[r.zona]}), pago por ${meio}?`)) return;
+    $("#impOk").disabled = true;
+    try { const v = await rpc("fn_impresso_vender", { p: { codigo: cod, cliente: { telemovel: $("#impTel").value.trim(), nome: $("#impNome").value.trim() }, meio: meioEnum(meio), referencia: ref || null, codigo_promo: $("#impPromo").value.trim() || null } });
+      await registarMeioLoy("venda", v.encomenda_id, meio);
+      box.innerHTML = cab + `<p class="ok"><b>Vendido por ${mt(v.total)}.</b> O bilhete ${esc(v.serie)} já dá entrada. Destaque o canhoto, escreva o seu nome e a data, e lance a venda no Loyverse (aparece na lista abaixo).</p>`;
+      $("#impCod").value = ""; impStock(r.evento_id); loyListar(); actualizarBadgeLoy();
+    } catch (e) { $("#impOk").disabled = false; msg.textContent = e.message; msg.className = "erro"; } };
 }
 async function vipProcurar() {
   const cod = $("#vipCod").value.trim(); const box = $("#vipRes"); if (cod.length < 6) return;
