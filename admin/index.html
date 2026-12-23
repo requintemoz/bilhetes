@@ -158,12 +158,12 @@ async function caixa() {
     <p class="mudo pequeno">Escreva o código impresso por baixo do QR (8 letras) ou leia o QR. O bilhete só passa a válido na porta depois de vendido aqui. O cliente leva o bilhete em papel; não recebe WhatsApp.</p>
     <div class="linha"><input id="impCod" placeholder="Código do bilhete impresso" style="flex:1;text-transform:uppercase"><button class="btn" id="impVer">Procurar</button></div>
     <div id="impRes"></div><p id="impStock" class="mudo pequeno"></p></div>
-  <div class="cartao"><h2>Passagem a VIP (Réveillon na rampa)</h2>
-    <p class="mudo pequeno">Para quem tem bilhete de adulto do jantar e quer passar da zona normal à zona VIP. Cobra-se a diferença do lote em vigor e o mesmo bilhete fica VIP. Os bilhetes de jovem e de criança não entram na rampa.</p>
+  <div class="cartao"><h2>Passagem a VIP ou VVIP (Réveillon na rampa)</h2>
+    <p class="mudo pequeno">Só para o bilhete de adulto do jantar. Cobra-se a diferença do preço em vigor (para Normal, VIP ou VVIP) e o mesmo bilhete passa a VIP ou VVIP. Na porta da rampa a pessoa recebe duas pulseiras: a do jantar e a da área (VIP ou VVIP). Os bilhetes de jovem e de criança não entram na rampa.</p>
     <div class="linha"><input id="vipCod" placeholder="Código do bilhete (ex.: SD8VF3D7)" style="flex:1;text-transform:uppercase"><button class="btn" id="vipVer">Procurar</button></div>
     <div id="vipRes"></div></div>
   <div class="cartao trocar"><h2>Por registar no Loyverse</h2>
-    <p class="mudo pequeno">Vendas e passagens a VIP já confirmadas aqui que ainda não foram lançadas no POS. Lance cada uma no Loyverse (escreva "rev" no POS) e carregue em "Registado". As vendas feitas no próprio POS também aparecem: basta marcá-las.</p>
+    <p class="mudo pequeno">Vendas e passagens a VIP ou VVIP já confirmadas aqui que ainda não foram lançadas no POS. Lance cada uma no Loyverse (escreva "rev" no POS) e carregue em "Registado". As vendas feitas no próprio POS também aparecem: basta marcá-las.</p>
     <div id="loyLista"><p class="mudo">A carregar…</p></div></div>`;
   $("#vipVer").onclick = vipProcurar; $("#vipCod").addEventListener("keydown", (e) => { if (e.key === "Enter") vipProcurar(); });
   $("#impVer").onclick = impProcurar; $("#impCod").addEventListener("keydown", (e) => { if (e.key === "Enter") impProcurar(); });
@@ -204,19 +204,23 @@ async function vipProcurar() {
   let r; try { r = await rpc("fn_passagem_vip_ver", { p_codigo: cod }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
   const quem = `<p><b>${esc(r.portador || r.cliente || "")}</b> <span class="mudo pequeno">${esc(r.codigo || "")} ${esc(fmtTel(r.telemovel || ""))}</span><br>${esc(r.tipo || "")}</p>`;
   const avisos = { nao_encontrado: "Bilhete não encontrado. Confirme o código.", menor: "Bilhete de jovem ou criança do jantar: não entra na rampa (só maiores de 18 anos).", sem_acesso: "Este bilhete não é do jantar do Réveillon.",
-    anulado: "Bilhete anulado.", por_pagar: "O bilhete do jantar ainda não está pago. Confirme primeiro o pagamento do jantar.", ja_vip: `Este bilhete já passou a VIP${r.vip_em ? " em " + data(r.vip_em) : ""}${r.vip_valor ? " (" + mt(r.vip_valor) + ")" : ""}.` };
-  if (r.resultado !== "ok") { box.innerHTML = (r.resultado === "nao_encontrado" ? "" : quem) + `<p class="${r.resultado === "ja_vip" ? "" : "erro"}">${avisos[r.resultado] || r.resultado}</p>`; return; }
-  box.innerHTML = quem + `<p style="font-size:1.4rem">A cobrar: <b>${mt(r.valor)}</b></p>
-    <div class="linha"><select id="vipMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
-    <input id="vipRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><button class="btn" id="vipOk">Recebi ${mt(r.valor)}: passar a VIP</button></div><p id="vipMsg" class="oculto"></p>`;
-  $("#vipOk").onclick = async () => { const meio = $("#vipMeio").value, ref = $("#vipRef").value.trim();
+    anulado: "Bilhete anulado.", por_pagar: "O bilhete do jantar ainda não está pago. Confirme primeiro o pagamento do jantar.", em_mesa: "Este bilhete está ligado a uma mesa: já tem a área da mesa.",
+    ja_vvip: `Este bilhete já passou a VVIP${r.vip_em ? " em " + data(r.vip_em) : ""}${r.vip_valor ? " (" + mt(r.vip_valor) + ")" : ""}.` };
+  if (r.resultado !== "ok") { box.innerHTML = (r.resultado === "nao_encontrado" ? "" : quem) + `<p class="${r.resultado === "ja_vvip" ? "" : "erro"}">${avisos[r.resultado] || r.resultado}</p>`; return; }
+  // opções: de Normal a VIP ou VVIP; de VIP (já paga) a VVIP
+  const ops = []; if (r.valor != null) ops.push({ para: "vip", valor: Number(r.valor) }); if (r.valor_vvip != null) ops.push({ para: "vvip", valor: Number(r.valor_vvip) });
+  const ja = r.zona_actual === "vip" ? `<p class="mudo">Já passou a VIP${r.vip_em ? " em " + data(r.vip_em) : ""}. Pode passar a VVIP pagando a diferença.</p>` : "";
+  box.innerHTML = quem + ja + `<div class="linha"><select id="vipMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
+    <input id="vipRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"></div>
+    <div class="linha">${ops.map((o) => `<button class="btn" data-para="${o.para}" data-valor="${o.valor}">Recebi ${mt(o.valor)}: passar a ${o.para.toUpperCase()}</button>`).join("")}</div><p id="vipMsg" class="oculto"></p>`;
+  $$("#vipRes button[data-para]").forEach((bt) => bt.onclick = async () => { const meio = $("#vipMeio").value, ref = $("#vipRef").value.trim(), para = bt.dataset.para, valor = Number(bt.dataset.valor), nome = para.toUpperCase();
     if (precisaRef(meio) && !ref) { $("#vipMsg").textContent = "Indique a referência do pagamento."; $("#vipMsg").className = "erro"; return; }
-    if (!confirm(`Confirmar que recebeu ${mt(r.valor)} (${meio}) e passar este bilhete a VIP?`)) return;
-    $("#vipOk").disabled = true;
-    try { await rpc("fn_passagem_vip", { p_bilhete: r.bilhete_id, p_valor: Number(r.valor), p_meio: meioEnum(meio), p_referencia: ref || null }); await registarMeioLoy("passagem_vip", r.bilhete_id, meio);
-      box.innerHTML = quem.replace(esc(r.tipo || ""), "Bilhete do jantar: zona VIP") + `<p class="ok"><b>Feito.</b> O bilhete passou a VIP. Lance agora no Loyverse: Reveillon Praia, variação Passagem VIP (${mt(r.valor)}).</p>`;
+    if (!confirm(`Confirmar que recebeu ${mt(valor)} (${meio}) e passar este bilhete a ${nome}?`)) return;
+    $$("#vipRes button[data-para]").forEach((x) => x.disabled = true);
+    try { await rpc("fn_passagem", { p_bilhete: r.bilhete_id, p_para: para, p_valor: valor, p_meio: meioEnum(meio), p_referencia: ref || null }); await registarMeioLoy("passagem_vip", r.bilhete_id, meio);
+      box.innerHTML = quem.replace(esc(r.tipo || ""), "Bilhete do jantar: " + nome) + `<p class="ok"><b>Feito.</b> O bilhete passou a ${nome}. Na porta da rampa recebe a pulseira ${nome}, além da do jantar. Lance agora no Loyverse: Reveillon Praia, variação Passagem ${nome} (${mt(valor)}).</p>`;
       $("#vipCod").value = ""; loyListar(); actualizarBadgeLoy();
-    } catch (e) { $("#vipOk").disabled = false; $("#vipMsg").textContent = e.message; $("#vipMsg").className = "erro"; } };
+    } catch (e) { $$("#vipRes button[data-para]").forEach((x) => x.disabled = false); $("#vipMsg").textContent = e.message; $("#vipMsg").className = "erro"; } });
 }
 async function loyListar() {
   const box = $("#loyLista"); let r; try { r = await rpc("fn_loyverse_pendentes"); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
@@ -228,7 +232,7 @@ async function loyListar() {
   const itens = (e) => { const p = partes(e); if (!p) return (e.itens || []).map(linha).join("<br>");
     return [...p.outros.map(linha), `1 x <b>Mesa</b> (${p.pessoas} pessoas): <b>${mt(p.mesa)}</b>`, `1 x <b>Voucher consumo</b>: <b>${mt(p.cons)}</b>`, `<span class="mudo">No POS: artigo Reveillon Praia, variações Mesa e Voucher consumo, com estes valores.</span>`].join("<br>"); };
   const lv = r.vendas.map((e) => `<tr><td class="pequeno">${data(e.pago_em)}<br><span class="mudo">${esc(e.evento)}</span></td><td><b>${esc(e.cliente)}</b><br><span class="mudo pequeno">${esc(fmtTel(e.telemovel))}</span></td><td class="pequeno">${itens(e)}</td><td><b>${mt(e.total)}</b>${e.preco_lote1 ? `<br><span class="pequeno">preço do Lote 1 (gestão): no POS, aplicar desconto até o total dar <b>${mt(e.total)}</b></span>` : ""}${Number(e.desconto) > 0 ? (partes(e) ? `<br><span class="pequeno">desconto de ${mt(e.desconto)} já tirado do valor da Mesa</span>` : `<br><span class="pequeno">no POS, aplicar o desconto de <b>${mt(e.desconto)}</b></span>`) : ""}<br><span class="mudo pequeno">${esc(e.meio_loyverse || NOME_MEIO[e.meio] || e.meio || "")}${e.referencia ? " " + esc(e.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="venda" data-id="${e.id}">Registado</button></td></tr>`);
-  const lp = r.passagens_vip.map((x) => `<tr><td class="pequeno">${data(x.pago_em)}<br><span class="mudo">${esc(x.evento)}</span></td><td><b>${esc(x.portador || x.cliente || "")}</b><br><span class="mudo pequeno">${esc(x.codigo)}, por ${esc(x.por || "")}</span></td><td class="pequeno">Passagem VIP</td><td><b>${mt(x.valor)}</b><br><span class="mudo pequeno">${esc(x.meio_loyverse || NOME_MEIO[x.meio] || x.meio || "")}${x.referencia ? " " + esc(x.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="passagem_vip" data-id="${x.id}">Registado</button></td></tr>`);
+  const lp = r.passagens_vip.map((x) => `<tr><td class="pequeno">${data(x.pago_em)}<br><span class="mudo">${esc(x.evento)}</span></td><td><b>${esc(x.portador || x.cliente || "")}</b><br><span class="mudo pequeno">${esc(x.codigo)}, por ${esc(x.por || "")}</span></td><td class="pequeno">Passagem ${x.zona === "vvip" ? "VVIP" : "VIP"}</td><td><b>${mt(x.valor)}</b><br><span class="mudo pequeno">${esc(x.meio_loyverse || NOME_MEIO[x.meio] || x.meio || "")}${x.referencia ? " " + esc(x.referencia) : ""}</span></td><td class="acc"><button class="btn sec" data-loy="passagem_vip" data-id="${x.id}">Registado</button></td></tr>`);
   box.innerHTML = lv.length + lp.length ? `<table><tr><th>Pago</th><th>Cliente</th><th>O que lançar</th><th>Valor</th><th></th></tr>${[...lp, ...lv].join("")}</table>` : `<p class="mudo">Nada por registar.</p>`;
   $$("[data-loy]").forEach((b) => b.onclick = async () => { b.disabled = true;
     try { await rpc("fn_marcar_loyverse", { p_tipo: b.dataset.loy, p_id: b.dataset.id }); b.closest("tr").remove(); actualizarBadgeLoy(); if (!$("#loyLista tr td")) box.innerHTML = `<p class="mudo">Nada por registar.</p>`; }
