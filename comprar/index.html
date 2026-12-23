@@ -129,10 +129,10 @@ const precoOuGratis = (v) => Number(v) === 0 ? "grátis" : mt(v);
 const nomeIdade = (a) => a === 0 ? "menos de 1 ano" : a === 1 ? "1 ano" : `${a} anos`;
 const listaE = (xs) => xs.length > 1 ? xs.slice(0, -1).join(", ") + " e " + xs[xs.length - 1] : xs.join("");
 const precoEscalao = (base, esc, n) => { let pr = Number(base); for (const e of (esc || []).slice().sort((a, b) => a.min - b.min)) if (n >= e.min) pr = Number(e.preco); return pr; };
-// mesas (tipos vendidos em conjuntos): desde 22/12 (22h14) a mesa não inclui a entrada; bilhetes e mesa em quantidades independentes,
-// com pelo menos 1 bilhete da área da mesa (VIP com mesa VIP, VVIP com mesa VVIP; nunca bilhetes VIP com mesa VVIP nem o contrário)
+// mesas (tipos vendidos em conjuntos): desde 23/12 (13h09, decisão do Carlos) só há mesas VVIP e a mesa inclui a entrada VVIP de cada lugar;
+// cada lugar recebe o seu bilhete, por isso a mesa já não junta bilhetes à parte (bilheteDaMesa devolve sempre null)
 const eMesa = (p) => !!(p && p.multiplos && p.multiplos.length);
-const bilheteDaMesa = (m) => { if (!eMesa(m)) return null; const nome = /vvip/i.test(m.nome) ? "VVIP" : "VIP"; return ev.precos.find((p) => !eMesa(p) && p.venda_aberta && String(p.nome).trim().toUpperCase() === nome) || null; };
+const bilheteDaMesa = (m) => null;
 const minPorMesas = (t) => ev.precos.some((m) => eMesa(m) && bilheteDaMesa(m)?.tipo_bilhete_id === t && (qtds[m.tipo_bilhete_id] || 0) > 0) ? 1 : 0;
 // bilhete de outra área que não a da mesa escolhida (ex.: VIP com mesa VVIP): devolve o aviso, ou null
 const conflitoMesa = (t) => { const pt = ev.precos.find((p) => p.tipo_bilhete_id === t); if (!pt || eMesa(pt)) return null;
@@ -140,7 +140,7 @@ const conflitoMesa = (t) => { const pt = ev.precos.find((p) => p.tipo_bilhete_id
   const pares = mesas.map((m) => bilheteDaMesa(m)?.tipo_bilhete_id); const premium = ev.precos.filter((m) => eMesa(m)).map((m) => bilheteDaMesa(m)?.tipo_bilhete_id);
   if (!premium.includes(t) || pares.includes(t)) return null;
   return /vvip/i.test(pt.nome) ? "Com uma mesa VIP, os bilhetes são VIP." : "Não se podem comprar bilhetes VIP com uma mesa VVIP: escolha bilhetes VVIP."; };
-const pessoas = () => Object.entries(qtds).reduce((s, [t, q]) => s + (eMesa(ev.precos.find((p) => p.tipo_bilhete_id === t)) ? 0 : (q || 0)), 0) + semTipo.length + idades.filter((a) => a == null).length;
+const pessoas = () => Object.entries(qtds).reduce((s, [t, q]) => s + (q || 0), 0) + semTipo.length + idades.filter((a) => a == null).length; // os lugares da mesa contam: cada um é um bilhete
 const textoEscaloes = (escaloes, base) => { const e = (escaloes || []).slice().sort((a, b) => a.min - b.min); if (!e.length) return "";
   return "Em grupo: " + [`até ${e[0].min - 1}, ${mt(base)}`, ...e.map((x, i) => `${x.min}${e[i + 1] ? " a " + (e[i + 1].min - 1) : " ou mais"}, ${mt(x.preco)}`)].join("; ") + " por pessoa"; };
 // Descrição do evento em blocos: parágrafos separados por uma linha em branco; um bloco que começa por "Título:" e segue com
@@ -313,7 +313,7 @@ function desenharTipos() {
     const esg = p.disponivel <= 0;
     // tipos vendidos em conjuntos (mesas de 4, 6, 8 ou 10): escolhe-se a mesa; a entrada é o bilhete VIP ou VVIP de cada pessoa, juntado à compra
     if (p.multiplos?.length) { const ms = p.multiplos.filter((n) => n <= p.disponivel && n <= MAX_ONLINE); const bm = bilheteDaMesa(p);
-      return `<div class="tipo mesa"><b>${esc(p.nome)}</b><div class="mudo pequeno">${bm ? `O preço é por mesa, com o consumo incluído (gasta-se no primeiro pedido). A entrada não está incluída: cada pessoa que entra precisa do seu bilhete ${esc(bm.nome)} (${mt(bm.preco)}), comprado à parte, em qualquer quantidade (pelo menos 1). Esta mesa só aceita bilhetes ${esc(bm.nome)}.` : "O preço é por mesa. Cada pessoa da mesa recebe o seu bilhete."}</div>${sobe}${esg || !ms.length ? "<div class='sobe'>Esgotado</div>" : `<select data-mesa="${p.tipo_bilhete_id}" aria-label="${esc(p.nome)}"><option value="0">Sem mesa</option>${ms.map((n) => `<option value="${n}" ${qtds[p.tipo_bilhete_id] === n ? "selected" : ""}>Mesa de ${n} pessoas: ${mt(n * Number(p.preco))}</option>`).join("")}</select>`}</div>`; }
+      return `<div class="tipo mesa"><b>${esc(p.nome)}</b><div class="mudo pequeno">${bm ? `O preço é por mesa, com o consumo incluído (gasta-se no primeiro pedido). A entrada não está incluída: cada pessoa que entra precisa do seu bilhete ${esc(bm.nome)} (${mt(bm.preco)}), comprado à parte, em qualquer quantidade (pelo menos 1). Esta mesa só aceita bilhetes ${esc(bm.nome)}.` : "O preço é por mesa e inclui a entrada de cada lugar e o consumo (o consumo gasta-se num só pedido, o primeiro). Cada pessoa da mesa recebe o seu bilhete."}</div>${sobe}${esg || !ms.length ? "<div class='sobe'>Esgotado</div>" : `<select data-mesa="${p.tipo_bilhete_id}" aria-label="${esc(p.nome)}"><option value="0">Sem mesa</option>${ms.map((n) => `<option value="${n}" ${qtds[p.tipo_bilhete_id] === n ? "selected" : ""}>Mesa de ${n} pessoas: ${mt(n * Number(p.preco))}</option>`).join("")}</select>`}</div>`; }
     return `<div class="tipo"><div><b>${esc(p.nome)}</b> <span class="etiqueta">${mt(p.preco)}</span>${p.lote ? ` <span class="mudo pequeno">${esc(p.lote)}</span>` : ""}${p.escaloes?.length ? `<div class="sobe">${textoEscaloes(p.escaloes, p.preco)}</div>` : ""}${sobe}${esg ? "<div class='sobe'>Esgotado</div>" : ""}</div>
       <div class="qtd"><button data-t="${p.tipo_bilhete_id}" data-d="-1" ${esg ? "disabled" : ""}>−</button><span id="q-${p.tipo_bilhete_id}">${qtds[p.tipo_bilhete_id] || 0}</span><button data-t="${p.tipo_bilhete_id}" data-d="1" ${esg ? "disabled" : ""}>+</button></div></div>`;
   }).join("");
@@ -321,6 +321,7 @@ function desenharTipos() {
     if (d > 0 && pessoas() >= MAX_ONLINE) return; if (d > 0 && conflitoMesa(t)) { alert(conflitoMesa(t)); return; } if (d < 0 && (qtds[t] || 0) <= minPorMesas(t)) return; qtds[t] = Math.max(0, Math.min(p.disponivel, MAX_ONLINE, (qtds[t] || 0) + d)); $("#q-" + t).textContent = qtds[t]; total(); });
   $$("#tipos select[data-mesa]").forEach((x) => x.onchange = () => { const m = ev.precos.find((p) => p.tipo_bilhete_id === x.dataset.mesa), antes = qtds[x.dataset.mesa] || 0;
     qtds[x.dataset.mesa] = Number(x.value) || 0; const bm = bilheteDaMesa(m);
+    if (pessoas() > MAX_ONLINE) { qtds[x.dataset.mesa] = antes; x.value = String(antes); alert(`Na compra online o máximo é de ${MAX_ONLINE} pessoas, contando os lugares da mesa. Para grupos maiores, contacte-nos.`); return; }
     // bilhetes de outra área já escolhidos (ex.: VIP e agora mesa VVIP): não deixa juntar
     const outro = ev.precos.find((p) => !eMesa(p) && (qtds[p.tipo_bilhete_id] || 0) > 0 && conflitoMesa(p.tipo_bilhete_id));
     if (outro) { const aviso = conflitoMesa(outro.tipo_bilhete_id); qtds[x.dataset.mesa] = antes; x.value = String(antes); alert(aviso + " Tire primeiro os bilhetes " + outro.nome + "."); return; }
@@ -415,7 +416,7 @@ $("#btnComprar").onclick = async () => {
     for (const p of ev.precos) if ((qtds[p.tipo_bilhete_id] || 0) > p.disponivel) return mostrarErro(erro, `Já só há ${p.disponivel} bilhete(s) de ${p.nome}.`);
   }
   if (!itens.length) return mostrarErro(erro, modoIdades ? "Indique quantos adultos vêm." : "Escolha pelo menos um bilhete.");
-  if (itens.reduce((t, i) => t + (eMesa(ev.precos.find((p) => p.tipo_bilhete_id === i.tipo_bilhete_id)) ? 0 : i.quantidade), 0) > MAX_ONLINE) return mostrarErro(erro, `Na compra online o máximo é de ${MAX_ONLINE} bilhetes. Para grupos maiores, contacte-nos.`);
+  if (itens.reduce((t, i) => t + i.quantidade, 0) > MAX_ONLINE) return mostrarErro(erro, `Na compra online o máximo é de ${MAX_ONLINE} bilhetes. Para grupos maiores, contacte-nos.`);
   const observacoes = modoIdades && idades.length ? `${adultos} adulto(s); idades das crianças: ${listaE(idades.map((a) => a === 0 ? "menos de 1" : String(a)))} anos` : null;
   if ($("#cNome").value.trim().length < 3) return mostrarErro(erro, "Indique o seu nome completo.");
   if (!telemovelValido($("#cTel").value)) return mostrarErro(erro, "Indique um telemóvel válido (ex. 84 123 4567).");
