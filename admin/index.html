@@ -40,7 +40,7 @@
   </section>
 
   <nav id="nav" class="oculto">
-    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#cashless">Cashless</a><a href="#definicoes">Definições</a>
+    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#contactos">Contactos <span id="badgeFu" class="badge oculto" title="Follow-ups novos, para hoje ou em atraso"></span></a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#cashless">Cashless</a><a href="#definicoes">Definições</a>
   </nav>
   <div id="app"></div>
 </div>
@@ -57,8 +57,8 @@ const app = $("#app");
 // páginas por perfil (o servidor verifica sempre as permissões; isto só simplifica o menu)
 const PAGINAS = {
   admin: null,
-  vendedor: ["painel", "vendas", "caixa", "whatsapp", "convites", "clientes", "pulseiras", "cashless"],
-  comunicacao: ["painel", "whatsapp", "clientes", "campanhas", "mensagens", "relatorios"],
+  vendedor: ["painel", "vendas", "caixa", "whatsapp", "convites", "contactos", "clientes", "pulseiras", "cashless"],
+  comunicacao: ["painel", "whatsapp", "contactos", "clientes", "campanhas", "mensagens", "relatorios"],
   porta: ["painel", "vendas", "pulseiras"],
 };
 const podeVer = (p) => eu.perfil === "admin" || (PAGINAS[eu.perfil] || []).includes(p);
@@ -82,7 +82,7 @@ async function arranque() {
 window.addEventListener("hashchange", rota);
 async function rota() { if (!eu) return; const r = location.hash.replace("#", "").split("/"); $$("#nav a").forEach((a) => a.classList.toggle("act", a.getAttribute("href") === "#" + r[0]));
   app.innerHTML = "<p class='mudo'>A carregar…</p>";
-  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, clientes, campanhas, mensagens, relatorios, pulseiras, cashless, definicoes };
+  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, contactos, clientes, campanhas, mensagens, relatorios, pulseiras, cashless, definicoes };
   const f = paginas[r[0]] && podeVer(r[0]) ? paginas[r[0]] : painel;
   try { await f(r.slice(1)); }
   catch (e) { app.innerHTML = `<div class="erro">${esc(e.message || e)}</div>`; } }
@@ -93,7 +93,7 @@ const textoEscaloes = (escaloes, base) => { const e = (escaloes || []).slice().s
   return "Em grupo: " + [`até ${e[0].min - 1}, ${mt(base)}`, ...e.map((x, i) => `${x.min}${e[i + 1] ? " a " + (e[i + 1].min - 1) : " ou mais"}, ${mt(x.preco)}`)].join("; ") + " por pessoa"; };
 const fmtTel = (t) => String(t || "").replace(/^\+258(\d{2})(\d{3})(\d{4})$/, "+258 $1 $2 $3");
 const urlWa = (numero, texto) => `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
-async function actualizarBadge() { actualizarBadgeComp(); actualizarBadgeLoy(); try { const n = await rpc("fn_whatsapp_contar"); const b = $("#badgeWa"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
+async function actualizarBadge() { actualizarBadgeComp(); actualizarBadgeLoy(); actualizarBadgeFu(); try { const n = await rpc("fn_whatsapp_contar"); const b = $("#badgeWa"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 // comprovativos de transferência (ou M-Pesa) enviados pelos clientes e ainda por verificar
 const trataPagamentos = () => ["admin", "vendedor"].includes(eu.perfil);
 async function actualizarBadgeComp() { if (!trataPagamentos()) return 0; try { const k = await q(sb.from("comprovativos").select("id").eq("estado", "pendente")); const b = $("#badgeComp"); b.textContent = k.length; b.classList.toggle("oculto", !k.length); return k.length; } catch { return 0; } }
@@ -152,6 +152,66 @@ const NOME_MEIO = MEIO_NOME;
 const registarMeioLoy = (tipo, id, nome) => rpc("fn_registar_meio_loyverse", { p_tipo: tipo, p_id: id, p_nome: nome }).catch(() => {});
 async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
   try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
+
+// ---------- Contactos: potenciais clientes e follow-up (pedido do Carlos, 23/12/2026) ----------
+const FU_CANAIS = [["whatsapp", "WhatsApp"], ["mensagem_clube", "Mensagem ao clube"], ["numero_clube", "Número deixado no Clube Náutico"], ["numero_restaurante", "Número deixado no restaurante"], ["telefone", "Chamada recebida"], ["redes", "Facebook ou Instagram"], ["outro", "Outro"]];
+const FU_ESTADO = { novo: "Por contactar", em_curso: "Em seguimento", venda: "Venda feita", perdido: "Não vai comprar" };
+const FU_PROB = { alta: "Alta", media: "Média", baixa: "Baixa" };
+const hojeISO = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // hora de Maputo
+const fuData = (d) => d ? d.split("-").reverse().join("/") : "";
+async function actualizarBadgeFu() { if (!podeVer("contactos")) return 0; try { const n = await rpc("fn_followup_contar"); const b = $("#badgeFu"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
+async function contactos() {
+  const evs = (await eventosLista()).filter((e) => !["encerrado", "cancelado"].includes(e.estado));
+  let lista = await rpc("fn_followup_lista", { p_evento: null }); let filtro = "hoje";
+  const optEv = (sel) => `<option value="">(sem evento)</option>` + evs.map((e) => `<option value="${e.id}" ${sel === e.id ? "selected" : ""}>${esc(e.nome)}</option>`).join("");
+  const camposSeg = (px, estado) => `<label>Resultado</label><select id="${px}Estado">${(px === "n" ? [["novo", "Ainda por contactar"]] : []).concat([["em_curso", "Sem venda ainda: fazer follow-up"], ["venda", "Venda feita"], ["perdido", "Não vai comprar"]]).map(([v, n]) => `<option value="${v}" ${estado === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <div id="${px}SegBox"><div class="grelha"><div><label>Possibilidade de venda</label><select id="${px}Prob"><option value="">Escolher</option>${Object.entries(FU_PROB).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div>
+    <div>${campo(px + "Prox", "Próximo follow-up", "date", "", `min="${hojeISO()}"`)}</div></div></div>`;
+  const ligarSeg = (px) => { const ver = () => $("#" + px + "SegBox").classList.toggle("oculto", $("#" + px + "Estado").value !== "em_curso"); $("#" + px + "Estado").onchange = ver; ver(); };
+  const cartao = (c) => { const atraso = c.estado === "em_curso" && c.proximo_followup && c.proximo_followup < hojeISO(), hoje = c.proximo_followup === hojeISO();
+    const tel = String(c.telemovel || "").replace(/\D/g, "");
+    return `<div class="cartao" data-c="${c.id}"><div class="topo" style="margin:0"><div><b>${esc(c.nome)}</b> <span class="mudo pequeno">${esc(fmtTel(c.telemovel))}</span><br>
+      <span class="pequeno">${esc(FU_ESTADO[c.estado] || c.estado)}${c.probabilidade ? ", possibilidade " + esc(FU_PROB[c.probabilidade]).toLowerCase() : ""}${c.proximo_followup ? `, follow-up a <b style="${atraso ? "color:#b91c1c" : ""}">${fuData(c.proximo_followup)}</b>${atraso ? " (em atraso)" : hoje ? " (hoje)" : ""}` : ""}</span></div>
+      <div class="acc"><a class="btn sec" href="tel:+${tel}">Ligar</a><a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/${tel}">WhatsApp</a>${["venda", "perdido"].includes(c.estado) ? "" : `<button class="btn" data-seg="${c.id}">Registar follow-up</button>`}</div></div>
+      <p class="pequeno" style="margin:6px 0 0">${esc(c.evento || "Sem evento")}. Contactou a ${fuData(c.contactado_em)} por ${esc((FU_CANAIS.find((x) => x[0] === c.canal) || [, c.canal])[1])}.${c.criado_por ? ` Registado por ${esc(c.criado_por)}.` : ""}</p>
+      ${c.pedido ? `<p class="pequeno" style="margin:4px 0 0"><b>O que queria:</b> ${esc(c.pedido)}</p>` : ""}${c.decisao ? `<p class="pequeno" style="margin:4px 0 0"><b>Decidido:</b> ${esc(c.decisao)}</p>` : ""}
+      ${c.comprou?.length ? `<p class="ok pequeno" style="margin:4px 0 0">Já comprou bilhetes com este número: ${c.comprou.map((x) => `${esc(x.evento)}, ${mt(x.total)}`).join("; ")}.</p>` : ""}
+      ${c.registos?.length ? `<details class="pequeno" style="margin-top:4px"><summary>Histórico (${c.registos.length})</summary>${c.registos.map((r) => `<p style="margin:4px 0">${data(r.feito_em)}, ${esc(r.por || "")}: ${esc(FU_ESTADO[r.estado] || r.estado)}${r.probabilidade ? ", possibilidade " + esc(FU_PROB[r.probabilidade]).toLowerCase() : ""}${r.proximo_followup ? ", próximo a " + fuData(r.proximo_followup) : ""}${r.resumo ? `<br><span class="mudo">${esc(r.resumo)}</span>` : ""}</p>`).join("")}</details>` : ""}
+      <div id="seg-${c.id}"></div></div>`; };
+  const FILTROS = { hoje: (c) => c.estado === "novo" || (c.estado === "em_curso" && (!c.proximo_followup || c.proximo_followup <= hojeISO())), em_curso: (c) => c.estado === "em_curso", todos: () => true, venda: (c) => c.estado === "venda", perdido: (c) => c.estado === "perdido" };
+  const desenhar = () => { const xs = lista.filter(FILTROS[filtro]), busca = ($("#fuBusca")?.value || "").toLowerCase().replace(/\s/g, "");
+    const ys = busca ? xs.filter((c) => (c.nome + c.telemovel).toLowerCase().replace(/\s/g, "").includes(busca)) : xs;
+    $("#fuLista").innerHTML = ys.length ? ys.map(cartao).join("") : `<p class="mudo">Nada nesta lista.</p>`;
+    $$("#fuTabs button").forEach((b) => b.classList.toggle("act", b.dataset.f === filtro));
+    $$("#fuLista [data-seg]").forEach((b) => b.onclick = () => { const id = b.dataset.seg, box = $("#seg-" + id);
+      box.innerHTML = `<div class="aviso" style="margin-top:8px"><label>O que se falou e o que foi decidido</label><textarea id="s${id}Res" rows="2" maxlength="2000"></textarea>${camposSeg("s" + id, "em_curso")}
+        <p><button class="btn" id="s${id}Ok">Guardar follow-up</button> <button class="btn sec" id="s${id}No">Cancelar</button></p><p id="s${id}Msg" class="oculto"></p></div>`;
+      ligarSeg("s" + id); $("#s" + id + "No").onclick = () => box.innerHTML = "";
+      $("#s" + id + "Ok").onclick = async () => { const est = $("#s" + id + "Estado").value;
+        try { await rpc("fn_followup_registar", { p: { contacto_id: id, resumo: $("#s" + id + "Res").value, estado: est, probabilidade: est === "em_curso" ? $("#s" + id + "Prob").value : null, proximo_followup: est === "em_curso" ? $("#s" + id + "Prox").value : null } });
+          lista = await rpc("fn_followup_lista", { p_evento: null }); desenhar(); actualizarBadgeFu(); }
+        catch (e) { const m = $("#s" + id + "Msg"); m.className = "erro"; m.textContent = e.message; } }; }); };
+  app.innerHTML = `<div class="topo"><h1>Contactos</h1></div>
+  <div class="cartao"><h2>Novo contacto</h2><p class="mudo pequeno">Pessoas que pediram informações (WhatsApp, mensagem ao clube, número deixado no Clube Náutico ou no restaurante). Registe aqui e marque quando volta a falar com elas.</p>
+    <div class="grelha"><div><label>Evento</label><select id="nEv">${optEv(evs.find((e) => /praia|rampa/i.test(e.nome))?.id || "")}</select></div><div>${campo("nData", "Data do contacto", "date", hojeISO(), `max="${hojeISO()}"`)}</div>
+      <div><label>Como contactou</label><select id="nCanal">${FU_CANAIS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div></div>
+    <div class="grelha"><div>${campo("nNome", "Nome", "text", "", 'maxlength="120"')}</div><div>${campo("nTel", "Telemóvel", "tel", "", 'placeholder="84 123 4567"')}</div></div>
+    <label>O que queria</label><textarea id="nPedido" rows="2" maxlength="2000" placeholder="ex.: preço das mesas VVIP para 6 pessoas"></textarea>
+    <label>O que foi decidido (se já se falou com a pessoa)</label><textarea id="nDec" rows="2" maxlength="2000"></textarea>
+    ${camposSeg("n", "novo")}
+    <p><button class="btn" id="nOk">Guardar contacto</button></p><p id="nMsg" class="oculto"></p></div>
+  <div class="cartao"><div class="tabs" id="fuTabs"><button data-f="hoje" title="Por contactar, para hoje e em atraso">Para hoje</button><button data-f="em_curso">Em seguimento</button><button data-f="venda">Vendas</button><button data-f="perdido">Não vão comprar</button><button data-f="todos">Todos</button></div>
+    <input id="fuBusca" placeholder="Procurar por nome ou número"></div><div id="fuLista"></div>`;
+  ligarSeg("n");
+  $$("#fuTabs button").forEach((b) => b.onclick = () => { filtro = b.dataset.f; desenhar(); }); $("#fuBusca").oninput = desenhar;
+  $("#nOk").onclick = async () => { const est = $("#nEstado").value, m = $("#nMsg");
+    try { await rpc("fn_followup_guardar", { p: { evento_id: $("#nEv").value || null, contactado_em: $("#nData").value, canal: $("#nCanal").value, nome: $("#nNome").value, telemovel: $("#nTel").value,
+        pedido: $("#nPedido").value, decisao: $("#nDec").value, estado: est, probabilidade: est === "em_curso" ? $("#nProb").value || null : null, proximo_followup: est === "em_curso" ? $("#nProx").value || null : null } });
+      ["nNome", "nTel", "nPedido", "nDec"].forEach((i) => $("#" + i).value = ""); m.className = "ok"; m.textContent = "Contacto guardado.";
+      lista = await rpc("fn_followup_lista", { p_evento: null }); filtro = "todos"; desenhar(); actualizarBadgeFu(); }
+    catch (e) { m.className = "erro"; m.textContent = e.message; } };
+  desenhar();
+}
 async function caixa() {
   app.innerHTML = `<div class="topo"><h1>Caixa</h1></div>
   <div class="cartao"><h2>Vender bilhete impresso</h2>
