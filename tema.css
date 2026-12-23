@@ -1,0 +1,33 @@
+/* Tema "Requinte clássico" do sistema de bilhetes (equipa, porta, mesas, promotores, bar e compra).
+   Só aparência: carrega-se depois de comum.css e dos estilos de cada página. Fontes e ícones do próprio site.
+   As cores de resultado da porta e do bar (verde, vermelho, amarelo) não mudam. */
+@font-face{font-family:"Bodoni Moda";src:url("fontes/bodoni-moda.woff2") format("woff2");font-weight:400 900;font-style:normal;font-display:swap}
+:root{--azul:#13283a;--azul-escuro:#1d3a52;--dourado:#b8893a;--ouro-2:#d8b46a;--ouro-tint:#f5ecdb;--fundo:#f5f2ec;--borda:#e1d9cc;
+  --sombra:0 1px 2px rgba(19,40,58,.06),0 8px 24px rgba(19,40,58,.08)}
+body{background:var(--fundo);-webkit-font-smoothing:antialiased}
+h1,h2{font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:.005em}
+.cartao h2,.contentor > h1,.topo h1{color:var(--azul)}
+a{color:var(--azul-escuro)}
+.cartao{border-color:var(--borda);box-shadow:var(--sombra)}
+.cartao > h2:first-child,.cartao > h3:first-child{display:flex;align-items:center;gap:10px}
+.cartao > h2:first-child::before{content:"";width:4px;height:1em;border-radius:2px;background:var(--dourado);flex:none}
+.btn{transition:background .15s,box-shadow .15s,border-color .15s}
+.btn:not(.sec):not(.perigo):not(.verde):hover:not(:disabled){box-shadow:0 0 0 3px rgba(184,137,58,.22)}
+.btn.sec:hover:not(:disabled){border-color:var(--dourado)}
+input:focus,select:focus,textarea:focus,.btn:focus-visible,a:focus-visible{outline:2px solid var(--dourado);outline-offset:2px}
+.etiqueta{background:var(--ouro-tint);color:#6b4a12}
+/* barra de cima das páginas da equipa */
+.topo{border-bottom:2px solid var(--dourado);margin-bottom:6px}
+.topo b:first-child{font-family:"Bodoni Moda",Georgia,serif;font-size:1.15rem;color:var(--azul)}
+.topo .btn,.topo button{display:inline-flex;align-items:center;gap:6px}
+/* menu da administração */
+#nav a{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent}
+#nav a:hover{border-color:var(--borda);background:#fff}
+#nav a.act{background:var(--azul)!important;color:#fff!important;border-color:var(--azul)!important;box-shadow:inset 0 -3px 0 var(--ouro-2)}
+#nav a.act .ic{color:var(--ouro-2)}
+.tabs button.act{background:var(--azul)!important;border-color:var(--azul)!important}
+.kpi b{font-family:"Bodoni Moda",Georgia,serif;color:var(--azul)}
+/* ícones */
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+#nav .ic{color:var(--dourado)}
+@media (prefers-reduced-motion: reduce){.btn{transition:none}}
