@@ -301,7 +301,8 @@ function mostrarPagoEnviado(r) {
     <p class="ok">Vamos confirmar a entrada do valor na nossa conta e enviamos o bilhete por WhatsApp. Este processo pode demorar até ${esc(prazo)}.</p>
     <p class="pequeno">Pode acompanhar a reserva nesta ligação (guarde-a): <a href="../t/?o=${r.token_publico}">a minha reserva</a></p>`;
 }
-const sobeTxt = (p) => p.proximo_preco && p.lote_termina_em ? `<div class="sobe">Sobe para ${mt(p.proximo_preco)} ${p.lote_termina_apos_qtd ? `ao esgotar ${p.lote_termina_apos_qtd - p.vendidos} bilhetes ou ` : ""}a ${data(p.lote_termina_em)}</div>` : "";
+// 24/12/2026: lote que acaba por quantidade (1.º lote da praia, 500 bilhetes no total): sem data nem contagem, "enquanto houver"
+const sobeTxt = (p) => p.lote_ate_esgotar && p.proximo_preco ? `<div class="sobe">Preço do ${esc(p.lote || "lote")}, enquanto houver. Depois sobe para ${mt(p.proximo_preco)}.</div>` : p.proximo_preco && p.lote_termina_em ? `<div class="sobe">Sobe para ${mt(p.proximo_preco)} ${p.lote_termina_apos_qtd ? `ao esgotar ${p.lote_termina_apos_qtd - p.vendidos} bilhetes ou ` : ""}a ${data(p.lote_termina_em)}</div>` : "";
 function desenharTipos() {
   const ab = ev.precos.filter((p) => p.venda_aberta);
   const maxAd = idadeAdulto();
