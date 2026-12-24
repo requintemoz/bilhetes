@@ -155,63 +155,124 @@ const registarMeioLoy = (tipo, id, nome) => rpc("fn_registar_meio_loyverse", { p
 async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
   try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 
-// ---------- Contactos: potenciais clientes e follow-up (pedido do Carlos, 23/12/2026) ----------
+// ---------- Contactos: CRM de atendimento, Fase 1 (aprovada pelo Carlos a 24/12/2026; claude/crm-atendimento-especificacao.md) ----------
 const FU_CANAIS = [["whatsapp", "WhatsApp"], ["mensagem_clube", "Mensagem ao clube"], ["numero_clube", "Número deixado no Clube Náutico"], ["numero_restaurante", "Número deixado no restaurante"], ["telefone", "Chamada recebida"], ["redes", "Facebook ou Instagram"], ["outro", "Outro"]];
 const FU_ESTADO = { novo: "Por contactar", em_curso: "Em seguimento", venda: "Venda feita", perdido: "Não vai comprar" };
 const FU_PROB = { alta: "Alta", media: "Média", baixa: "Baixa" };
-const hojeISO = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // hora de Maputo
+const hojeISO = (mais = 0) => new Date(Date.now() + 2 * 3600e3 + mais * 864e5).toISOString().slice(0, 10); // hora de Maputo
 const fuData = (d) => d ? d.split("-").reverse().join("/") : "";
+const fuCanal = (c) => (FU_CANAIS.find((x) => x[0] === c) || [, c])[1];
 async function actualizarBadgeFu() { if (!podeVer("contactos")) return 0; try { const n = await rpc("fn_followup_contar"); const b = $("#badgeFu"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
 async function contactos() {
-  const evs = (await eventosLista()).filter((e) => !["encerrado", "cancelado"].includes(e.estado));
-  let lista = await rpc("fn_followup_lista", { p_evento: null }); let filtro = "hoje";
+  const admin = eu.perfil === "admin";
+  const [evsTodos, equipa] = await Promise.all([q(sb.from("eventos").select("id, nome, estado, faq, inicio_em").order("inicio_em", { ascending: false })), rpc("fn_followup_equipa")]);
+  const evs = evsTodos.filter((e) => !["encerrado", "cancelado"].includes(e.estado));
+  let lista = [], reservas = [], vista = "hoje", so = admin ? "todos" : "meus";
+  const carregar = async () => { [lista, reservas] = await Promise.all([rpc("fn_followup_lista", { p_evento: null }), rpc("fn_followup_reservas")]); };
+  await carregar();
   const optEv = (sel) => `<option value="">(sem evento)</option>` + evs.map((e) => `<option value="${e.id}" ${sel === e.id ? "selected" : ""}>${esc(e.nome)}</option>`).join("");
-  const camposSeg = (px, estado) => `<label>Resultado</label><select id="${px}Estado">${(px === "n" ? [["novo", "Ainda por contactar"]] : []).concat([["em_curso", "Sem venda ainda: fazer follow-up"], ["venda", "Venda feita"], ["perdido", "Não vai comprar"]]).map(([v, n]) => `<option value="${v}" ${estado === v ? "selected" : ""}>${n}</option>`).join("")}</select>
-    <div id="${px}SegBox"><div class="grelha"><div><label>Possibilidade de venda</label><select id="${px}Prob"><option value="">Escolher</option>${Object.entries(FU_PROB).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div>
-    <div>${campo(px + "Prox", "Próximo follow-up", "date", "", `min="${hojeISO()}"`)}</div></div></div>`;
-  const ligarSeg = (px) => { const ver = () => $("#" + px + "SegBox").classList.toggle("oculto", $("#" + px + "Estado").value !== "em_curso"); $("#" + px + "Estado").onchange = ver; ver(); };
-  const cartao = (c) => { const atraso = c.estado === "em_curso" && c.proximo_followup && c.proximo_followup < hojeISO(), hoje = c.proximo_followup === hojeISO();
-    const tel = String(c.telemovel || "").replace(/\D/g, "");
-    return `<div class="cartao" data-c="${c.id}"><div class="topo" style="margin:0"><div><b>${esc(c.nome)}</b> <span class="mudo pequeno">${esc(fmtTel(c.telemovel))}</span><br>
-      <span class="pequeno">${esc(FU_ESTADO[c.estado] || c.estado)}${c.probabilidade ? ", possibilidade " + esc(FU_PROB[c.probabilidade]).toLowerCase() : ""}${c.proximo_followup ? `, follow-up a <b style="${atraso ? "color:#b91c1c" : ""}">${fuData(c.proximo_followup)}</b>${atraso ? " (em atraso)" : hoje ? " (hoje)" : ""}` : ""}</span></div>
-      <div class="acc"><a class="btn sec" href="tel:+${tel}">Ligar</a><a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/${tel}">WhatsApp</a>${["venda", "perdido"].includes(c.estado) ? "" : `<button class="btn" data-seg="${c.id}">Registar follow-up</button>`}</div></div>
-      <p class="pequeno" style="margin:6px 0 0">${esc(c.evento || "Sem evento")}. Contactou a ${fuData(c.contactado_em)} por ${esc((FU_CANAIS.find((x) => x[0] === c.canal) || [, c.canal])[1])}.${c.criado_por ? ` Registado por ${esc(c.criado_por)}.` : ""}</p>
-      ${c.pedido ? `<p class="pequeno" style="margin:4px 0 0"><b>O que queria:</b> ${esc(c.pedido)}</p>` : ""}${c.decisao ? `<p class="pequeno" style="margin:4px 0 0"><b>Decidido:</b> ${esc(c.decisao)}</p>` : ""}
-      ${c.comprou?.length ? `<p class="ok pequeno" style="margin:4px 0 0">Já comprou bilhetes com este número: ${c.comprou.map((x) => `${esc(x.evento)}, ${mt(x.total)}`).join("; ")}.</p>` : ""}
-      ${c.registos?.length ? `<details class="pequeno" style="margin-top:4px"><summary>Histórico (${c.registos.length})</summary>${c.registos.map((r) => `<p style="margin:4px 0">${data(r.feito_em)}, ${esc(r.por || "")}: ${esc(FU_ESTADO[r.estado] || r.estado)}${r.probabilidade ? ", possibilidade " + esc(FU_PROB[r.probabilidade]).toLowerCase() : ""}${r.proximo_followup ? ", próximo a " + fuData(r.proximo_followup) : ""}${r.resumo ? `<br><span class="mudo">${esc(r.resumo)}</span>` : ""}</p>`).join("")}</details>` : ""}
+  const erroEm = (id, e) => { const m = $("#" + id); if (m) { m.className = "erro"; m.textContent = e.message || e; } else alert(e.message || e); };
+  const refazer = async () => { await carregar(); desenhar(); actualizarBadgeFu(); };
+  // respostas prontas: perguntas frequentes do evento, abertas no WhatsApp com o texto já escrito (quem envia é a pessoa)
+  const respostas = (c) => (evsTodos.find((e) => e.id === c.evento_id)?.faq || []).filter((f) => f?.pergunta && f?.resposta);
+  const waTexto = (c, resp) => `Olá ${String(c.nome || "").trim().split(/\s+/)[0]}, fala a Requinte, do Clube Náutico da Beira. ${resp || ""}`.trim();
+  const cartao = (c) => { const aberto = ["novo", "em_curso"].includes(c.estado), atraso = c.estado === "em_curso" && c.proximo_followup && c.proximo_followup < hojeISO(), hoje = c.proximo_followup === hojeISO();
+    const tel = String(c.telemovel || "").replace(/\D/g, ""), rs = respostas(c);
+    return `<div class="cartao" data-c="${c.id}"><div><b>${esc(c.nome)}</b> <span class="mudo pequeno">${esc(fmtTel(c.telemovel))}</span><br>
+      <span class="pequeno">${esc(FU_ESTADO[c.estado] || c.estado)}${c.estado === "venda" && c.venda_valor ? ": " + mt(c.venda_valor) : ""}${c.probabilidade ? ", possibilidade " + esc(FU_PROB[c.probabilidade]).toLowerCase() : ""}${c.proximo_followup ? `, follow-up a <b style="${atraso ? "color:#b91c1c" : ""}">${fuData(c.proximo_followup)}</b>${atraso ? " (em atraso)" : hoje ? " (hoje)" : ""}` : ""}. ${c.responsavel ? "Responsável: " + esc(c.responsavel) + "." : `<b style="color:#b91c1c">Sem responsável.</b>`}</span></div>
+      <p class="pequeno" style="margin:6px 0 0">${esc(c.evento || "Sem evento")}. Contactou a ${fuData(c.contactado_em)} por ${esc(fuCanal(c.canal))}.</p>
+      ${c.pedido ? `<p class="pequeno" style="margin:4px 0 0"><b>O que queria:</b> ${esc(c.pedido)}</p>` : ""}${c.decisao ? `<p class="pequeno" style="margin:4px 0 0"><b>Decidido:</b> ${esc(c.decisao)}</p>` : ""}${c.motivo_perda ? `<p class="pequeno" style="margin:4px 0 0"><b>Motivo:</b> ${esc(c.motivo_perda)}</p>` : ""}
+      ${aberto && c.possiveis?.length ? c.possiveis.map((v) => `<div class="aviso pequeno" style="margin-top:6px">Este número tem bilhetes pagos: ${esc(v.evento)}, ${mt(v.total)}, a ${data(v.pago_em)}. É a venda deste contacto?
+        <span class="acc" style="margin-top:4px"><button class="btn" data-rev="${c.id}" data-enc="${v.id}" data-sim="1">Sim, é esta venda</button><button class="btn sec" data-rev="${c.id}" data-enc="${v.id}">Não</button></span></div>`).join("") : ""}
+      ${!aberto && c.estado !== "venda" && c.comprou?.length ? `<p class="ok pequeno" style="margin:4px 0 0">Tem bilhetes pagos com este número.</p>` : ""}
+      <div class="acc" style="margin-top:8px"><a class="btn sec" href="tel:+${tel}">Ligar</a>
+        ${rs.length ? `<select data-wa="${c.id}" style="width:auto;max-width:210px"><option value="">WhatsApp: escolher resposta</option><option value="-1">Só o cumprimento</option>${rs.map((f, i) => `<option value="${i}">${esc(f.pergunta)}</option>`).join("")}</select>` : `<a class="btn sec" target="_blank" rel="noopener" href="${urlWa(tel, waTexto(c, ""))}">WhatsApp</a>`}
+        ${aberto ? `<button class="btn" data-seg="${c.id}">Registar follow-up</button><button class="btn sec" data-adiar="${c.id}" data-d="1">Amanhã</button><button class="btn sec" data-adiar="${c.id}" data-d="2">Daqui a 2 dias</button><button class="btn sec" data-perd="${c.id}">Não vai comprar</button>` : ""}
+        ${aberto ? `<select data-resp="${c.id}" style="width:auto"><option value="">Passar a</option>${equipa.filter((p) => p.id !== c.responsavel_id).map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>` : ""}
+        <button class="btn sec" data-edit="${c.id}">Corrigir</button></div>
+      ${c.registos?.length ? `<details class="pequeno" style="margin-top:6px"><summary>Histórico (${c.registos.length})</summary>${c.registos.map((r) => `<p style="margin:4px 0">${data(r.feito_em)}, ${esc(r.por || "sistema")}: ${esc(FU_ESTADO[r.estado] || r.estado)}${r.probabilidade ? ", possibilidade " + esc(FU_PROB[r.probabilidade]).toLowerCase() : ""}${r.proximo_followup ? ", próximo a " + fuData(r.proximo_followup) : ""}${r.resumo ? `<br><span class="mudo">${esc(r.resumo)}</span>` : ""}</p>`).join("")}</details>` : ""}
       <div id="seg-${c.id}"></div></div>`; };
-  const FILTROS = { hoje: (c) => c.estado === "novo" || (c.estado === "em_curso" && (!c.proximo_followup || c.proximo_followup <= hojeISO())), em_curso: (c) => c.estado === "em_curso", todos: () => true, venda: (c) => c.estado === "venda", perdido: (c) => c.estado === "perdido" };
-  const desenhar = () => { const xs = lista.filter(FILTROS[filtro]), busca = ($("#fuBusca")?.value || "").toLowerCase().replace(/\s/g, "");
-    const ys = busca ? xs.filter((c) => (c.nome + c.telemovel).toLowerCase().replace(/\s/g, "").includes(busca)) : xs;
-    $("#fuLista").innerHTML = ys.length ? ys.map(cartao).join("") : `<p class="mudo">Nada nesta lista.</p>`;
-    $$("#fuTabs button").forEach((b) => b.classList.toggle("act", b.dataset.f === filtro));
-    $$("#fuLista [data-seg]").forEach((b) => b.onclick = () => { const id = b.dataset.seg, box = $("#seg-" + id);
-      box.innerHTML = `<div class="aviso" style="margin-top:8px"><label>O que se falou e o que foi decidido</label><textarea id="s${id}Res" rows="2" maxlength="2000"></textarea>${camposSeg("s" + id, "em_curso")}
-        <p><button class="btn" id="s${id}Ok">Guardar follow-up</button> <button class="btn sec" id="s${id}No">Cancelar</button></p><p id="s${id}Msg" class="oculto"></p></div>`;
-      ligarSeg("s" + id); $("#s" + id + "No").onclick = () => box.innerHTML = "";
-      $("#s" + id + "Ok").onclick = async () => { const est = $("#s" + id + "Estado").value;
-        try { await rpc("fn_followup_registar", { p: { contacto_id: id, resumo: $("#s" + id + "Res").value, estado: est, probabilidade: est === "em_curso" ? $("#s" + id + "Prob").value : null, proximo_followup: est === "em_curso" ? $("#s" + id + "Prox").value : null } });
-          lista = await rpc("fn_followup_lista", { p_evento: null }); desenhar(); actualizarBadgeFu(); }
-        catch (e) { const m = $("#s" + id + "Msg"); m.className = "erro"; m.textContent = e.message; } }; }); };
-  app.innerHTML = `<div class="topo"><h1>Contactos</h1></div>
-  <div class="cartao"><h2>Novo contacto</h2><p class="mudo pequeno">Pessoas que pediram informações (WhatsApp, mensagem ao clube, número deixado no Clube Náutico ou no restaurante). Registe aqui e marque quando volta a falar com elas.</p>
-    <div class="grelha"><div><label>Evento</label><select id="nEv">${optEv(evs.find((e) => /praia|rampa/i.test(e.nome))?.id || "")}</select></div><div>${campo("nData", "Data do contacto", "date", hojeISO(), `max="${hojeISO()}"`)}</div>
-      <div><label>Como contactou</label><select id="nCanal">${FU_CANAIS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div></div>
+  const meus = (c) => so === "todos" || c.meu || !c.responsavel_id;
+  const grupo = (titulo, xs, vazio) => `<h2 style="margin:16px 0 6px;font-size:1rem">${titulo} <span class="badge">${xs.length}</span></h2>` + (xs.length ? xs.map(cartao).join("") : `<p class="mudo pequeno">${vazio}</p>`);
+  const indic = (v, rot) => `<div style="text-align:center"><div style="font-size:1.35rem;font-weight:700">${v ?? "-"}</div><div class="mudo pequeno">${rot}</div></div>`;
+  async function desenharPainel() { const box = $("#fuCorpo"); box.innerHTML = "<p class='mudo'>A carregar…</p>";
+    let r; try { r = await rpc("fn_followup_painel", { p_de: $("#fuDe")?.value || null, p_ate: $("#fuAte")?.value || null }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+    box.innerHTML = `<div class="cartao"><div class="grelha"><div>${campo("fuDe", "Contactos desde", "date", r.de || "")}</div><div>${campo("fuAte", "até", "date", r.ate || "")}</div></div><p class="mudo pequeno">As vendas contam só bilhetes pagos e confirmados no sistema. Actualizado a ${data(r.actualizado_em)}.</p></div>` +
+      (r.eventos || []).map((e) => { const k = e.contactos || {};
+        return `<div class="cartao"><h2>${esc(e.evento)}</h2>
+        <div class="grelha" style="grid-template-columns:repeat(auto-fit,minmax(105px,1fr))">${indic(k.recebidos, "contactos recebidos")}${indic(k.por_contactar, "por contactar")}${indic(k.em_seguimento, "em seguimento")}${indic(k.em_atraso, "follow-ups em atraso")}${indic(k.sem_responsavel, "sem responsável")}${indic(k.por_rever, "vendas por rever")}${indic(k.vendas, "viraram venda")}${indic(k.conversao_pct != null ? k.conversao_pct + "%" : "-", "conversão")}${indic(mt(k.valor_vendido), "vendido a contactos")}${indic(k.perdidos, "não vão comprar")}${indic(k.horas_ate_primeiro_contacto_mediana != null ? k.horas_ate_primeiro_contacto_mediana + " h" : "-", "até ao 1.º contacto")}</div>
+        ${e.por_canal?.length ? `<div class="trocar"><table style="margin-top:10px"><tr><th>Canal</th><th class="n">Recebidos</th><th class="n">Em aberto</th><th class="n">Vendas</th><th class="n">Valor</th><th class="n">Perdidos</th></tr>${e.por_canal.map((x) => `<tr><td>${esc(fuCanal(x.canal))}</td><td class="n">${x.recebidos}</td><td class="n">${x.em_aberto}</td><td class="n">${x.vendas}</td><td class="n">${mt(x.valor_vendido)}</td><td class="n">${x.perdidos}</td></tr>`).join("")}</table></div>` : ""}
+        <p class="pequeno" style="margin:10px 0 0"><b>Evento, no total:</b> ${e.vendas_pagas.vendas} vendas pagas, ${mt(e.vendas_pagas.valor)}, ${e.bilhetes_pagos} bilhetes; ${e.reservas_pendentes.reservas} reservas por pagar (${mt(e.reservas_pendentes.valor)}); ${e.convites} convites${e.entradas_incluidas_noutro_bilhete ? `; ${e.entradas_incluidas_noutro_bilhete} entradas Normal incluídas no bilhete do jantar (contam para a lotação, não são receita desta festa)` : ""}; ${e.lugares_disponiveis} lugares disponíveis.</p></div>`; }).join("") +
+      (r.sem_evento?.recebidos ? `<div class="cartao"><p class="pequeno" style="margin:0">Contactos sem evento: ${r.sem_evento.recebidos} recebidos, ${r.sem_evento.em_aberto} em aberto.</p></div>` : "");
+    ["fuDe", "fuAte"].forEach((i) => $("#" + i).onchange = desenharPainel); }
+  function desenhar() {
+    $$("#fuVistas button").forEach((b) => b.classList.toggle("act", b.dataset.v === vista)); $("#fuSoBox").classList.toggle("oculto", vista === "painel"); $("#fuBusca").classList.toggle("oculto", vista !== "todos");
+    $$("#fuSo button").forEach((b) => b.classList.toggle("act", b.dataset.s === so));
+    if (vista === "painel") return desenharPainel();
+    const H = hojeISO(), box = $("#fuCorpo"), xs = lista.filter(meus);
+    if (vista === "hoje") { const abertos = xs.filter((c) => ["novo", "em_curso"].includes(c.estado));
+      const rever = abertos.filter((c) => c.possiveis?.length), novos = abertos.filter((c) => !c.possiveis?.length && (c.estado === "novo" || !c.responsavel_id)),
+        venc = abertos.filter((c) => !c.possiveis?.length && c.estado === "em_curso" && c.responsavel_id && (!c.proximo_followup || c.proximo_followup <= H));
+      box.innerHTML = (rever.length ? grupo("Possíveis vendas por confirmar", rever, "") : "") + grupo("Novos e sem responsável", novos, "Nenhum contacto novo.") + grupo("Seguimentos de hoje e em atraso", venc, "Nenhum seguimento para hoje.") +
+        `<h2 style="margin:16px 0 6px;font-size:1rem">Reservas por pagar <span class="badge">${reservas.length}</span></h2>` + (reservas.length ? `<div class="cartao trocar"><table>${reservas.map((v) => `<tr><td><b>${esc(v.nome || "")}</b><br><span class="mudo pequeno">${esc(fmtTel(v.telemovel))}</span></td><td class="pequeno">${esc(v.evento)}<br>${mt(v.total)}${v.expira_em ? ", até " + data(v.expira_em) : ""}${v.comprovativo ? `<br><b>Comprovativo por verificar</b>` : ""}</td><td class="acc"><a class="btn sec" href="tel:+${String(v.telemovel || "").replace(/\D/g, "")}">Ligar</a><a class="btn sec" target="_blank" rel="noopener" href="${urlWa(String(v.telemovel || "").replace(/\D/g, ""), `Olá ${String(v.nome || "").trim().split(/\s+/)[0]}, fala a Requinte, do Clube Náutico da Beira. A sua reserva para ${v.evento} (${mt(v.total)}) ainda está por pagar. Posso ajudar?`)}">WhatsApp</a></td></tr>`).join("")}</table><p class="mudo pequeno">O pagamento confirma-se no separador Vendas.</p></div>` : `<p class="mudo pequeno">Nenhuma reserva por pagar.</p>`);
+    } else { const busca = ($("#fuBusca").value || "").toLowerCase().replace(/\s/g, ""), f = $("#fuEstado")?.value || "";
+      const ys = xs.filter((c) => (!f || c.estado === f) && (!busca || (c.nome + c.telemovel).toLowerCase().replace(/\s/g, "").includes(busca)));
+      box.innerHTML = `<div class="cartao"><select id="fuEstado"><option value="">Todos os estados</option>${Object.entries(FU_ESTADO).map(([v, n]) => `<option value="${v}" ${f === v ? "selected" : ""}>${n}</option>`).join("")}</select></div>` + (ys.length ? ys.map(cartao).join("") : `<p class="mudo">Nada nesta lista.</p>`);
+      $("#fuEstado").onchange = desenhar; }
+    const achar = (id) => lista.find((c) => c.id === id);
+    $$("#fuCorpo [data-wa]").forEach((sl) => sl.onchange = () => { const c = achar(sl.dataset.wa), i = Number(sl.value); if (sl.value === "") return; window.open(urlWa(String(c.telemovel).replace(/\D/g, ""), waTexto(c, i >= 0 ? respostas(c)[i].resposta : "")), "_blank", "noopener"); sl.value = ""; });
+    $$("#fuCorpo [data-rev]").forEach((b) => b.onclick = async () => { b.disabled = true; try { await rpc("fn_followup_rever_venda", { p_contacto: b.dataset.rev, p_encomenda: b.dataset.enc, p_confirma: !!b.dataset.sim }); await refazer(); } catch (e) { b.disabled = false; alert(e.message); } });
+    $$("#fuCorpo [data-adiar]").forEach((b) => b.onclick = async () => { const c = achar(b.dataset.adiar), box = $("#seg-" + c.id), quando = hojeISO(Number(b.dataset.d));
+      if (c.probabilidade) { b.disabled = true; try { await rpc("fn_followup_registar", { p: { v: "2", contacto_id: c.id, estado: "em_curso", proximo_followup: quando, resumo: "Reagendado." } }); await refazer(); } catch (e) { b.disabled = false; alert(e.message); } return; }
+      box.innerHTML = `<div class="aviso" style="margin-top:8px"><label>Possibilidade de venda</label><div class="acc">${Object.entries(FU_PROB).map(([v, n]) => `<button class="btn" data-p="${v}">${n}</button>`).join("")}</div><p id="m-${c.id}" class="oculto"></p></div>`;
+      $$("[data-p]", box).forEach((x) => x.onclick = async () => { try { await rpc("fn_followup_registar", { p: { v: "2", contacto_id: c.id, estado: "em_curso", probabilidade: x.dataset.p, proximo_followup: quando, resumo: "Contactado; voltar a falar." } }); await refazer(); } catch (e) { erroEm("m-" + c.id, e); } }); });
+    $$("#fuCorpo [data-perd]").forEach((b) => b.onclick = () => { const id = b.dataset.perd, box = $("#seg-" + id);
+      box.innerHTML = `<div class="aviso" style="margin-top:8px"><label>Motivo (obrigatório)</label><input id="pm-${id}" maxlength="500" placeholder="ex.: achou caro; já tem outros planos; não atende"><p><button class="btn" id="po-${id}">Marcar como não vai comprar</button> <button class="btn sec" id="pn-${id}">Cancelar</button></p><p id="m-${id}" class="oculto"></p></div>`;
+      $("#pn-" + id).onclick = () => box.innerHTML = "";
+      $("#po-" + id).onclick = async () => { try { await rpc("fn_followup_registar", { p: { v: "2", contacto_id: id, estado: "perdido", motivo: $("#pm-" + id).value } }); await refazer(); } catch (e) { erroEm("m-" + id, e); } }; });
+    $$("#fuCorpo [data-resp]").forEach((sl) => sl.onchange = async () => { if (!sl.value) return; try { await rpc("fn_followup_atribuir", { p_contacto: sl.dataset.resp, p_staff: sl.value }); await refazer(); } catch (e) { sl.value = ""; alert(e.message); } });
+    $$("#fuCorpo [data-seg]").forEach((b) => b.onclick = () => { const id = b.dataset.seg, c = achar(id), box = $("#seg-" + id);
+      box.innerHTML = `<div class="aviso" style="margin-top:8px"><label>O que se falou e o que foi decidido</label><textarea id="sr-${id}" rows="2" maxlength="2000"></textarea>
+        <label>Resultado</label><select id="se-${id}"><option value="em_curso">Sem venda ainda: fazer follow-up</option><option value="venda">Venda feita</option><option value="perdido">Não vai comprar</option></select>
+        <div id="sb-${id}"><div class="grelha"><div><label>Possibilidade de venda</label><select id="sp-${id}"><option value="">Escolher</option>${Object.entries(FU_PROB).map(([v, n]) => `<option value="${v}" ${c.probabilidade === v ? "selected" : ""}>${n}</option>`).join("")}</select></div><div>${campo("sx-" + id, "Próximo follow-up", "date", hojeISO(1), `min="${hojeISO()}"`)}</div></div></div>
+        <div id="sm-${id}" class="oculto"><label>Motivo (obrigatório)</label><input id="sv-${id}" maxlength="500"></div>
+        <p><button class="btn" id="so-${id}">Guardar follow-up</button> <button class="btn sec" id="sn-${id}">Cancelar</button></p><p id="m-${id}" class="oculto"></p></div>`;
+      const ver = () => { const e = $("#se-" + id).value; $("#sb-" + id).classList.toggle("oculto", e !== "em_curso"); $("#sm-" + id).classList.toggle("oculto", e !== "perdido"); }; $("#se-" + id).onchange = ver; ver();
+      $("#sn-" + id).onclick = () => box.innerHTML = "";
+      $("#so-" + id).onclick = async () => { const e = $("#se-" + id).value;
+        try { await rpc("fn_followup_registar", { p: { v: "2", contacto_id: id, resumo: $("#sr-" + id).value, estado: e, probabilidade: e === "em_curso" ? $("#sp-" + id).value : null, proximo_followup: e === "em_curso" ? $("#sx-" + id).value : null, motivo: e === "perdido" ? $("#sv-" + id).value : null } }); await refazer(); }
+        catch (x) { erroEm("m-" + id, x); } }; });
+    $$("#fuCorpo [data-edit]").forEach((b) => b.onclick = () => { const id = b.dataset.edit, c = achar(id), box = $("#seg-" + id);
+      box.innerHTML = `<div class="aviso" style="margin-top:8px"><div class="grelha"><div>${campo("en-" + id, "Nome", "text", c.nome, 'maxlength="120"')}</div><div>${campo("et-" + id, "Telemóvel", "tel", fmtTel(c.telemovel))}</div></div>
+        <div class="grelha"><div><label>Evento</label><select id="ee-${id}">${optEv(c.evento_id)}</select></div><div><label>Como contactou</label><select id="ec-${id}">${FU_CANAIS.map(([v, n]) => `<option value="${v}" ${c.canal === v ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>
+        <label>O que queria</label><textarea id="ep-${id}" rows="2" maxlength="2000">${esc(c.pedido || "")}</textarea>
+        <p><button class="btn" id="eo-${id}">Guardar</button> <button class="btn sec" id="ex-${id}">Cancelar</button></p><p id="m-${id}" class="oculto"></p></div>`;
+      $("#ex-" + id).onclick = () => box.innerHTML = "";
+      $("#eo-" + id).onclick = async () => { try { await rpc("fn_followup_guardar", { p: { id, nome: $("#en-" + id).value, telemovel: $("#et-" + id).value, evento_id: $("#ee-" + id).value || null, canal: $("#ec-" + id).value, pedido: $("#ep-" + id).value, contactado_em: c.contactado_em } }); await refazer(); } catch (e) { erroEm("m-" + id, e); } }; });
+  }
+  app.innerHTML = `<div class="topo"><h1>Contactos</h1><button class="btn" id="fuNovoBtn">Novo contacto</button></div>
+  <div class="cartao oculto" id="fuNovo"><h2>Novo contacto</h2><p class="mudo pequeno">Quem pediu informações (WhatsApp, mensagem ao clube, número deixado no Clube Náutico ou no restaurante). Só o nome e o telemóvel são obrigatórios.</p>
     <div class="grelha"><div>${campo("nNome", "Nome", "text", "", 'maxlength="120"')}</div><div>${campo("nTel", "Telemóvel", "tel", "", 'placeholder="84 123 4567"')}</div></div>
+    <div class="grelha"><div><label>Evento</label><select id="nEv">${optEv(evs.find((e) => /praia|rampa/i.test(e.nome))?.id || "")}</select></div><div><label>Como contactou</label><select id="nCanal">${FU_CANAIS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div><div>${campo("nData", "Data do contacto", "date", hojeISO(), `max="${hojeISO()}"`)}</div></div>
     <label>O que queria</label><textarea id="nPedido" rows="2" maxlength="2000" placeholder="ex.: preço das mesas VVIP para 6 pessoas"></textarea>
-    <label>O que foi decidido (se já se falou com a pessoa)</label><textarea id="nDec" rows="2" maxlength="2000"></textarea>
-    ${camposSeg("n", "novo")}
+    <label>Já se falou com a pessoa?</label><select id="nEstado"><option value="novo">Ainda não: fica por contactar</option><option value="em_curso">Sim, sem venda ainda: fazer follow-up</option><option value="perdido">Sim, não vai comprar</option></select>
+    <div id="nSegBox" class="oculto"><label>O que foi decidido</label><textarea id="nDec" rows="2" maxlength="2000"></textarea><div class="grelha"><div><label>Possibilidade de venda</label><select id="nProb"><option value="">Escolher</option>${Object.entries(FU_PROB).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></div><div>${campo("nProx", "Próximo follow-up", "date", hojeISO(1), `min="${hojeISO()}"`)}</div></div></div>
+    <div id="nMotBox" class="oculto"><label>Motivo (obrigatório)</label><input id="nMot" maxlength="500"></div>
+    <label>Responsável</label><select id="nResp">${equipa.map((p) => `<option value="${p.id}" ${p.id === eu.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>
     <p><button class="btn" id="nOk">Guardar contacto</button></p><p id="nMsg" class="oculto"></p></div>
-  <div class="cartao"><div class="tabs" id="fuTabs"><button data-f="hoje" title="Por contactar, para hoje e em atraso">Para hoje</button><button data-f="em_curso">Em seguimento</button><button data-f="venda">Vendas</button><button data-f="perdido">Não vão comprar</button><button data-f="todos">Todos</button></div>
-    <input id="fuBusca" placeholder="Procurar por nome ou número"></div><div id="fuLista"></div>`;
-  ligarSeg("n");
-  $$("#fuTabs button").forEach((b) => b.onclick = () => { filtro = b.dataset.f; desenhar(); }); $("#fuBusca").oninput = desenhar;
+  <div class="cartao"><div class="tabs" id="fuVistas"><button data-v="hoje">A fazer hoje</button><button data-v="todos">Todos os contactos</button><button data-v="painel">Acompanhamento</button></div>
+    <div id="fuSoBox"><div class="tabs" id="fuSo"><button data-s="meus">Os meus</button><button data-s="todos">De toda a equipa</button></div></div>
+    <input id="fuBusca" class="oculto" placeholder="Procurar por nome ou número"></div><div id="fuCorpo"></div>`;
+  $("#fuNovoBtn").onclick = () => $("#fuNovo").classList.toggle("oculto");
+  const verNovo = () => { const e = $("#nEstado").value; $("#nSegBox").classList.toggle("oculto", e !== "em_curso"); $("#nMotBox").classList.toggle("oculto", e !== "perdido"); }; $("#nEstado").onchange = verNovo;
+  $$("#fuVistas button").forEach((b) => b.onclick = () => { vista = b.dataset.v; desenhar(); }); $$("#fuSo button").forEach((b) => b.onclick = () => { so = b.dataset.s; desenhar(); }); $("#fuBusca").oninput = desenhar;
   $("#nOk").onclick = async () => { const est = $("#nEstado").value, m = $("#nMsg");
-    try { await rpc("fn_followup_guardar", { p: { evento_id: $("#nEv").value || null, contactado_em: $("#nData").value, canal: $("#nCanal").value, nome: $("#nNome").value, telemovel: $("#nTel").value,
-        pedido: $("#nPedido").value, decisao: $("#nDec").value, estado: est, probabilidade: est === "em_curso" ? $("#nProb").value || null : null, proximo_followup: est === "em_curso" ? $("#nProx").value || null : null } });
-      ["nNome", "nTel", "nPedido", "nDec"].forEach((i) => $("#" + i).value = ""); m.className = "ok"; m.textContent = "Contacto guardado.";
-      lista = await rpc("fn_followup_lista", { p_evento: null }); filtro = "todos"; desenhar(); actualizarBadgeFu(); }
-    catch (e) { m.className = "erro"; m.textContent = e.message; } };
+    const p = { evento_id: $("#nEv").value || null, contactado_em: $("#nData").value, canal: $("#nCanal").value, nome: $("#nNome").value, telemovel: $("#nTel").value, pedido: $("#nPedido").value, responsavel: $("#nResp").value,
+      estado: est, decisao: est === "em_curso" ? $("#nDec").value : "", probabilidade: est === "em_curso" ? $("#nProb").value || null : null, proximo_followup: est === "em_curso" ? $("#nProx").value || null : null, motivo: est === "perdido" ? $("#nMot").value : null };
+    const gravar = async (forcar) => { await rpc("fn_followup_guardar", { p: { ...p, forcar } }); ["nNome", "nTel", "nPedido", "nDec", "nMot"].forEach((i) => $("#" + i).value = ""); m.className = "ok"; m.textContent = "Contacto guardado."; await refazer(); };
+    try { await gravar(false); }
+    catch (e) { if (/^DUPLICADO/.test(e.message) && confirm(e.message.replace(/^DUPLICADO:\s*/, "") + "\n\nRegistar mesmo assim outro contacto?")) { try { await gravar(true); } catch (x) { m.className = "erro"; m.textContent = x.message; } }
+      else { m.className = "erro"; m.textContent = e.message.replace(/^DUPLICADO:\s*/, ""); } } };
   desenhar();
 }
 async function caixa() {
