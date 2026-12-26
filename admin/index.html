@@ -295,7 +295,7 @@ async function caixa() {
   $("#impVer").onclick = impProcurar; $("#impCod").addEventListener("keydown", (e) => { if (e.key === "Enter") impProcurar(); });
   await loyListar();
 }
-const ZONA_IMP = { normal: "Zona normal", vip: "Zona VIP", vvip: "Zona VVIP" };
+const ZONA_IMP = { normal: "Normal", vip: "VIP", vvip: "VVIP", convite: "Convites" };
 async function impStock(evento) { try { const r = await rpc("fn_impressos_resumo", { p_evento: evento });
   $("#impStock").textContent = "Impressos deste evento: " + r.map((z) => `${ZONA_IMP[z.zona]} ${z.vendidos} vendidos, ${z.stock} por vender${z.anulados ? ", " + z.anulados + " anulados" : ""}`).join("; ") + "."; } catch {} }
 async function impProcurar() {
@@ -304,9 +304,22 @@ async function impProcurar() {
   let r; try { r = await rpc("fn_impresso_ver", { p_codigo: cod }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
   if (!r.encontrado) { box.innerHTML = `<p class="erro">Bilhete impresso não encontrado. Confirme o código.</p>`; return; }
   impStock(r.evento_id);
-  const cab = `<p><b>${esc(r.serie)}</b>, ${esc(ZONA_IMP[r.zona])} <span class="mudo pequeno">${esc(r.codigo_curto)}</span></p>`;
+  const cab = `<p><b>${esc(r.serie)}</b>, ${r.convite ? "Convite (pulseira VVIP, todas as áreas)" : esc(ZONA_IMP[r.zona])} <span class="mudo pequeno">${esc(r.codigo_curto)}</span></p>`;
   if (r.estado !== "stock") { box.innerHTML = cab + `<p class="erro">${r.estado === "vendido" ? "Já vendido em " + data(r.vendido_em) + "." : "Anulado: " + esc(r.anulado_motivo || "")}</p>`; return; }
   if (!r.tipo_bilhete_id || !r.activo) { box.innerHTML = cab + `<p class="erro">Esta zona ainda não está à venda no sistema.</p>`; return; }
+  if (r.convite) {
+    box.innerHTML = cab + `<p>Convite impresso: não se vende. Registe a quem foi entregue; só depois dá entrada. Só a gestão pode registar.</p>
+      <div class="linha"><input id="impNome" placeholder="Nome do convidado" style="flex:1"><input id="impTel" placeholder="Telemóvel (opcional)" style="flex:1"></div>
+      <p><button class="btn" id="impOk">Registar a entrega do convite ${esc(r.serie)}</button></p><p id="impMsg" class="oculto"></p>`;
+    $("#impOk").onclick = async () => { const msg = $("#impMsg"), nome = $("#impNome").value.trim();
+      if (nome.length < 2) { msg.textContent = "Indique o nome do convidado."; msg.className = "erro"; return; }
+      $("#impOk").disabled = true;
+      try { const v = await rpc("fn_impresso_convite", { p: { codigo: cod, nome, telemovel: $("#impTel").value.trim() || null } });
+        box.innerHTML = cab + `<p class="ok"><b>Convite ${esc(v.serie)} registado em nome de ${esc(v.nome)}.</b> Já dá entrada. À porta recebe a pulseira VVIP.</p>`;
+        $("#impCod").value = ""; impStock(r.evento_id);
+      } catch (e) { $("#impOk").disabled = false; msg.textContent = e.message; msg.className = "erro"; } };
+    return;
+  }
   let preco = null; try { const c = await rpc("fn_cotar_encomenda", { p_evento: r.evento_id, p_itens: [{ tipo_bilhete_id: r.tipo_bilhete_id, quantidade: 1 }], p_telemovel: null }); preco = c.total; } catch {}
   box.innerHTML = cab + `<p style="font-size:1.4rem">Preço actual: <b>${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
     <div class="linha"><input id="impTel" placeholder="Telemóvel do cliente" style="flex:1"><input id="impNome" placeholder="Nome do cliente" style="flex:1"></div>
