@@ -151,6 +151,23 @@ const meioEnum = (nome) => MEIOS.find((m) => m.x === nome)?.e || "numerario";
 const precisaRef = (nome) => ["mpesa", "emola", "mkesh", "transferencia"].includes(meioEnum(nome));
 const MEIO_NOME = { numerario: "Numerário", mpesa: "M-Pesa", emola: "E-mola", mkesh: "mKesh", pos_bancario: "POS bancário", transferencia: "Transferência", convite: "Convite" };
 const NOME_MEIO = MEIO_NOME;
+// Pagamento com vários meios: caixa com linhas (meio, valor, referência). Um valor em branco recebe o resto.
+const partesCaixa = (pre) => `<p style="margin:8px 0 0"><button type="button" class="btn sec" id="${pre}PtBtn">Pagou com mais de um meio</button></p>
+  <div id="${pre}Pt" class="oculto cartao" style="margin:8px 0"><p class="pequeno" style="margin:0 0 6px"><b>Pagamento com vários meios.</b> Escreva o valor de cada meio. Pode deixar um valor em branco: fica com o resto do total.</p>
+  <div id="${pre}PtL"></div><p style="margin:6px 0 0"><button type="button" class="btn sec" id="${pre}PtMais">Acrescentar outro meio</button> <button type="button" class="btn sec" id="${pre}PtFim">Voltar a um só meio</button></p></div>`;
+const partesLinha = () => `<div class="linha" data-pt style="margin-bottom:6px"><select data-ptm style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select><input data-ptv type="number" min="1" step="1" placeholder="Valor (MT)" style="width:8.5em"><input data-ptr placeholder="Referência (excepto numerário e cartão)" style="flex:1"></div>`;
+function partesLigar(pre, esconder) { const box = $("#" + pre + "Pt"), l = $("#" + pre + "PtL"); if (!box) return;
+  const mostrar = (sim) => { box.classList.toggle("oculto", !sim); $("#" + pre + "PtBtn").classList.toggle("oculto", sim); (esconder || []).forEach((sel) => $$(sel).forEach((el) => el.classList.toggle("oculto", sim))); };
+  $("#" + pre + "PtBtn").onclick = () => { if (!l.children.length) l.innerHTML = partesLinha() + partesLinha(); mostrar(true); };
+  $("#" + pre + "PtMais").onclick = () => { if (l.children.length < 5) l.insertAdjacentHTML("beforeend", partesLinha()); };
+  $("#" + pre + "PtFim").onclick = () => { l.innerHTML = ""; mostrar(false); }; }
+// devolve null (um só meio), a lista de partes, ou lança um erro com a mensagem para o caixa
+function partesLer(pre) { const box = $("#" + pre + "Pt"); if (!box || box.classList.contains("oculto")) return null;
+  const linhas = $$("#" + pre + "PtL [data-pt]").map((d) => ({ nome: d.querySelector("[data-ptm]").value, valor: d.querySelector("[data-ptv]").value.trim(), referencia: d.querySelector("[data-ptr]").value.trim() || null }));
+  if (linhas.length < 2) throw new Error("Indique pelo menos dois meios de pagamento.");
+  if (linhas.filter((x) => !x.valor).length > 1) throw new Error("Só um dos meios pode ficar sem valor (recebe o resto).");
+  for (const x of linhas) { if (x.valor && !(Number(x.valor) > 0)) throw new Error("Os valores têm de ser maiores do que zero."); if (precisaRef(x.nome) && !x.referencia) throw new Error("Falta a referência do pagamento por " + x.nome + "."); }
+  return linhas.map((x) => ({ nome: x.nome, valor: x.valor ? Number(x.valor) : null, referencia: x.referencia })); }
 const registarMeioLoy = (tipo, id, nome) => rpc("fn_registar_meio_loyverse", { p_tipo: tipo, p_id: id, p_nome: nome }).catch(() => {});
 async function actualizarBadgeLoy() { if (!trataPagamentos()) return 0;
   try { const r = await rpc("fn_loyverse_pendentes"); const n = r.vendas.length + r.passagens_vip.length; const b = $("#badgeLoy"); b.textContent = n; b.classList.toggle("oculto", !n); return n; } catch { return 0; } }
@@ -324,15 +341,17 @@ async function impProcurar() {
   box.innerHTML = cab + `<p style="font-size:1.4rem">Preço actual: <b>${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
     <div class="linha"><input id="impTel" placeholder="Telemóvel do cliente" style="flex:1"><input id="impNome" placeholder="Nome do cliente" style="flex:1"></div>
     <div class="linha"><select id="impMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
-    <input id="impRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><input id="impPromo" placeholder="Código promocional" style="width:170px;text-transform:uppercase"></div>
+    <input id="impRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><input id="impPromo" placeholder="Código promocional" style="width:170px;text-transform:uppercase"></div>${partesCaixa("imp")}
     <p><button class="btn" id="impOk">Recebi o pagamento: vender ${esc(r.serie)}</button></p><p id="impMsg" class="oculto"></p>`;
+  partesLigar("imp", ["#impMeio", "#impRef"]);
   $("#impOk").onclick = async () => { const meio = $("#impMeio").value, ref = $("#impRef").value.trim(), msg = $("#impMsg");
-    if (precisaRef(meio) && !ref) { msg.textContent = "Indique a referência do pagamento."; msg.className = "erro"; return; }
+    let pts = null; try { pts = partesLer("imp"); } catch (e) { msg.textContent = e.message; msg.className = "erro"; return; }
+    if (!pts && precisaRef(meio) && !ref) { msg.textContent = "Indique a referência do pagamento."; msg.className = "erro"; return; }
     if (!$("#impTel").value.trim()) { msg.textContent = "Indique o telemóvel do cliente."; msg.className = "erro"; return; }
-    if (!confirm(`Confirmar a venda do bilhete ${r.serie} (${ZONA_IMP[r.zona]}), pago por ${meio}?`)) return;
+    if (!confirm(`Confirmar a venda do bilhete ${r.serie} (${ZONA_IMP[r.zona]}), pago por ${pts ? pts.map((x) => x.nome).join(" e ") : meio}?`)) return;
     $("#impOk").disabled = true;
-    try { const v = await rpc("fn_impresso_vender", { p: { codigo: cod, cliente: { telemovel: $("#impTel").value.trim(), nome: $("#impNome").value.trim() }, meio: meioEnum(meio), referencia: ref || null, codigo_promo: $("#impPromo").value.trim() || null } });
-      await registarMeioLoy("venda", v.encomenda_id, meio);
+    try { const v = await rpc("fn_impresso_vender", { p: { codigo: cod, cliente: { telemovel: $("#impTel").value.trim(), nome: $("#impNome").value.trim() }, meio: meioEnum(meio), referencia: ref || null, codigo_promo: $("#impPromo").value.trim() || null, ...(pts ? { partes: pts } : {}) } });
+      if (!pts) await registarMeioLoy("venda", v.encomenda_id, meio);
       box.innerHTML = cab + `<p class="ok"><b>Vendido por ${mt(v.total)}.</b> O bilhete ${esc(v.serie)} já dá entrada. Destaque o canhoto, escreva o seu nome e a data, e lance a venda no Loyverse (aparece na lista abaixo).</p>`;
       $("#impCod").value = ""; impStock(r.evento_id); loyListar(); actualizarBadgeLoy();
     } catch (e) { $("#impOk").disabled = false; msg.textContent = e.message; msg.className = "erro"; } };
@@ -615,7 +634,7 @@ async function vendas([evId]) {
     <div><label>Pagamento</label>
       <div class="cx"><input type="radio" name="vPago" id="vPagoSim" value="sim"><label for="vPagoSim" style="margin:0">Já pagou (comprovativo ou balcão)</label></div>
       <div class="cx"><input type="radio" name="vPago" id="vPagoNao" value="nao"><label for="vPagoNao" style="margin:0">Ainda não pagou (fica reservado)</label></div>
-      <div id="vPagoCampos" class="oculto"><label>Meio</label><select id="vMeio">${opt(MEIOS, "x", (m) => m.n)}</select>${campo("vRef", "Referência do comprovativo", "text", "", 'placeholder="ex. QK7H2X9"')}</div>
+      <div id="vPagoCampos" class="oculto"><div id="vUmMeio"><label>Meio</label><select id="vMeio">${opt(MEIOS, "x", (m) => m.n)}</select>${campo("vRef", "Referência do comprovativo", "text", "", 'placeholder="ex. QK7H2X9"')}</div>${partesCaixa("v")}</div>
       ${campo("vObs", "Observações (sem dados sensíveis)", "text")}</div></div>
     <p><button class="btn" id="btnVender">Registar venda</button></p><p id="vMsg" class="oculto"></p></div>
   <div class="cartao"><div class="tabs" id="filtro"><button data-f="" class="act">Todas</button><button data-f="minhas">As minhas</button><button data-f="reservada">Por pagar</button><button data-f="verificar">Comprovativos por verificar${(() => { const n = enc.filter((e) => e.estado === "reservada" && (e.comprovativos || []).some((k) => k.estado === "pendente")).length; return n ? ` <span class="badge">${n}</span>` : ""; })()}</button><button data-f="paga">Pagas</button><button data-f="cancelada">Canceladas</button></div>
@@ -651,6 +670,7 @@ async function vendas([evId]) {
   $$("[data-tipo]").forEach((i) => i.oninput = totalForm);
   if (podeLote1) $("#vLote1").onchange = totalForm;
   $$("[name=vPago]").forEach((r) => r.onchange = () => $("#vPagoCampos").classList.toggle("oculto", !$("#vPagoSim").checked));
+  partesLigar("v", ["#vUmMeio"]);
   $("#vTel").onblur = async () => { mesaJantar(); const t = v("vTel").replace(/\D/g, ""); if (t.length < 9) return; const { data } = await sb.from("clientes").select("nome, email").eq("telemovel", t.length === 9 ? "+258" + t : "+" + t).maybeSingle(); if (data) { $("#vNome").value = data.nome; $("#vEmail").value = data.email || ""; } };
   $("#btnVender").onclick = async () => {
     const itens = $$("[data-tipo]").map((i) => ({ tipo_bilhete_id: i.dataset.tipo, quantidade: Number(i.value) })).filter((i) => i.quantidade > 0);
@@ -659,7 +679,8 @@ async function vendas([evId]) {
     if (!itens.length) return mostrarErro($("#vMsg"), "Escolha pelo menos um bilhete.");
     if (pago === null) return mostrarErro($("#vMsg"), "Indique se o cliente já pagou.");
     if (temSocio() && !v("vSocio")) return mostrarErro($("#vMsg"), "Preço de sócio: escreva o número de sócio do Clube Náutico, depois de ver o cartão e as quotas em dia.");
-    if (pago && precisaRef(v("vMeio")) && !v("vRef")) return mostrarErro($("#vMsg"), "Escreva a referência que vem no comprovativo.");
+    let pts = null; if (pago) { try { pts = partesLer("v"); } catch (e) { return mostrarErro($("#vMsg"), e.message); } }
+    if (pago && !pts && precisaRef(v("vMeio")) && !v("vRef")) return mostrarErro($("#vMsg"), "Escreva a referência que vem no comprovativo.");
     const aj = mesaAjuste(), cods = mesaCodigos();
     if (cods.length > mesaLugares()) return mostrarErro($("#vMsg"), `A mesa tem ${mesaLugares()} lugares: não pode ligar ${cods.length} bilhetes do jantar.`);
     if (aj) { if (!(aj.total >= 0) || aj.total > mesa.tabela) return mostrarErro($("#vMsg"), `O total a pagar tem de ficar entre 0 e ${mt(mesa.tabela)} (preço de tabela).`);
@@ -672,7 +693,8 @@ async function vendas([evId]) {
       r = await rpc("fn_criar_encomenda", { p: { evento_id: evId, cliente: { telemovel: v("vTel"), nome: v("vNome"), email: v("vEmail") }, itens, canal: "assistida", entrega: v("vEntrega"), codigo_promo: v("vPromo") || null, observacoes: v("vObs"), socio_numero: temSocio() ? v("vSocio") : null, ...(lote1() ? { preco_lote1: true } : {}) } });
       if (cods.length) await rpc("fn_mesa_ligar_jantar", { p_encomenda: r.encomenda_id, p_codigos: cods });
       if (aj) { const a = await rpc("fn_ajustar_mesa", { p_encomenda: r.encomenda_id, p_total: aj.total, p_consumivel: aj.cons, p_motivo: aj.motivo }); r.total = a.total; }
-      if (pago) { await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: meioEnum(v("vMeio")), p_referencia: v("vRef") || null, p_documento_fiscal: null }); await registarMeioLoy("venda", r.encomenda_id, v("vMeio")); }
+      if (pago && pts) { try { await rpc("fn_confirmar_pagamento_partes", { p_encomenda: r.encomenda_id, p_partes: pts, p_documento_fiscal: null }); } catch (e2) { throw new Error("A venda ficou RESERVADA, mas o pagamento não foi registado: " + e2.message + " Corrija em Vendas, botão de confirmar pagamento, sem criar outra venda."); } }
+      else if (pago) { await rpc("fn_confirmar_pagamento", { p_encomenda: r.encomenda_id, p_meio: meioEnum(v("vMeio")), p_referencia: v("vRef") || null, p_documento_fiscal: null }); await registarMeioLoy("venda", r.encomenda_id, v("vMeio")); }
     } catch (e) {
       $("#btnVender").disabled = false;
       if (!r) return mostrarErro($("#vMsg"), e);
@@ -718,10 +740,13 @@ async function vendas([evId]) {
 function confirmarPagamento(e, evId) {
   const comps = e.comprovativos || [];
   dialogo(`<h2>Confirmar pagamento</h2><p><b>${esc(e.cliente?.nome)}</b> · ${mt(e.total)}${e.canal === "online" ? ` <span class="mudo pequeno">referência no descritivo: CNB${esc(String(e.token_publico || "").slice(0, 6).toUpperCase())}</span>` : ""}</p>
-  ${comps.length ? `<div class="cartao" style="margin:8px 0">${htmlComps({ ...e, estado: "" })}<p class="aviso pequeno" style="margin-top:8px">Antes de confirmar, veja no extracto ou na aplicação do banco (ou da carteira móvel) que o valor entrou mesmo na conta. Não confirme só pela imagem: um comprovativo pode ser falsificado.</p></div>` : ""}<label>Meio</label><select id="pMeio">${opt(MEIOS, "x", (m) => m.n, e.meio_loyverse || (e.canal === "online" ? "BIM Maputo" : "Cash"))}</select>${campo("pRef", "Referência do comprovativo", "text", e.referencia_pagamento || "")}${campo("pDoc", "N.º do documento fiscal (opcional)", "text", e.documento_fiscal || "")}<p class="mudo pequeno">Confirme o valor e a referência no comprovativo ou no extracto antes de confirmar. A mesma referência não pode pagar duas vendas.</p><p><button class="btn" id="pOk">Confirmar</button></p><p id="pMsg" class="oculto"></p>`,
+  ${comps.length ? `<div class="cartao" style="margin:8px 0">${htmlComps({ ...e, estado: "" })}<p class="aviso pequeno" style="margin-top:8px">Antes de confirmar, veja no extracto ou na aplicação do banco (ou da carteira móvel) que o valor entrou mesmo na conta. Não confirme só pela imagem: um comprovativo pode ser falsificado.</p></div>` : ""}<label>Meio</label><select id="pMeio">${opt(MEIOS, "x", (m) => m.n, e.meio_loyverse || (e.canal === "online" ? "BIM Maputo" : "Cash"))}</select>${campo("pRef", "Referência do comprovativo", "text", e.referencia_pagamento || "")}${campo("pDoc", "N.º do documento fiscal (opcional)", "text", e.documento_fiscal || "")}<p class="mudo pequeno">Confirme o valor e a referência no comprovativo ou no extracto antes de confirmar. A mesma referência não pode pagar duas vendas.</p>${partesCaixa("p")}<p><button class="btn" id="pOk">Confirmar</button></p><p id="pMsg" class="oculto"></p>`,
     () => { $$("#dlg [data-vercomp]").forEach((b) => b.onclick = () => verComprovativo(b.dataset.vercomp));
-      $("#pOk").onclick = async () => { if (precisaRef(v("pMeio")) && !v("pRef")) return mostrarErro($("#pMsg"), "Escreva a referência que vem no comprovativo.");
-      try { await rpc("fn_confirmar_pagamento", { p_encomenda: e.id, p_meio: meioEnum(v("pMeio")), p_referencia: v("pRef") || null, p_documento_fiscal: v("pDoc") || null }); await registarMeioLoy("venda", e.id, v("pMeio")); $("#dlg").close(); await vendas([evId]); actualizarBadgeComp(); depoisDeAccao(e.id, null); } catch (er) { mostrarErro($("#pMsg"), er); } }; });
+      partesLigar("p", ["#pMeio", "#pRef"]);
+      $("#pOk").onclick = async () => { let pts = null; try { pts = partesLer("p"); } catch (er) { return mostrarErro($("#pMsg"), er.message); }
+      if (!pts && precisaRef(v("pMeio")) && !v("pRef")) return mostrarErro($("#pMsg"), "Escreva a referência que vem no comprovativo.");
+      try { if (pts) await rpc("fn_confirmar_pagamento_partes", { p_encomenda: e.id, p_partes: pts, p_documento_fiscal: v("pDoc") || null });
+        else { await rpc("fn_confirmar_pagamento", { p_encomenda: e.id, p_meio: meioEnum(v("pMeio")), p_referencia: v("pRef") || null, p_documento_fiscal: v("pDoc") || null }); await registarMeioLoy("venda", e.id, v("pMeio")); } $("#dlg").close(); await vendas([evId]); actualizarBadgeComp(); depoisDeAccao(e.id, null); } catch (er) { mostrarErro($("#pMsg"), er); } }; });
 }
 function gerirBilhetes(e, evId) {
   const depois = async (novoId) => { $("#dlg").close(); await vendas([evId]); const nb = await q(sb.from("bilhetes").select("cliente_id").eq("id", novoId).single()); depoisDeAccao(e.id, nb.cliente_id); };
