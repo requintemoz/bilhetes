@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16324f">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://kbyjspzkcvsurzpypfum.supabase.co wss://kbyjspzkcvsurzpypfum.supabase.co https://esm.sh; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Testar pulseiras | Bilhetes CNB</title>
+<link rel="icon" href="../icone.svg">
+<style>
+  :root { --tinta:#1d2430; --suave:#5b6577; --fundo:#f3f1ec; --cartao:#fff; --linha:#d9d5cb; --ok:#1f7a4d; --mau:#b3261e; --aviso:#9a6700; --marca:#16324f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:var(--fundo); }
+  header { background:var(--marca); color:#fff; padding:12px 16px; }
+  header h1 { margin:0; font-size:19px; font-weight:600; }
+  .faixa { background:#fff4ce; border-bottom:1px solid #e6d28a; padding:8px 16px; font-size:14px; }
+  main { max-width:760px; margin:0 auto; padding:14px 14px 60px; display:grid; gap:14px; }
+  section { min-width:0; background:var(--cartao); border:1px solid var(--linha); border-radius:10px; padding:14px; }
+  h2 { margin:0 0 10px; font-size:16px; }
+  label { display:block; font-size:14px; color:var(--suave); margin:8px 0 4px; }
+  select, input[type=text] { width:100%; font:inherit; padding:10px; border:1px solid var(--linha); border-radius:8px; background:#fff; color:inherit; }
+  button { font:inherit; padding:10px 14px; border-radius:8px; border:1px solid var(--marca); background:var(--marca); color:#fff; cursor:pointer; }
+  button.sec { background:#fff; color:var(--marca); }
+  button.peq { padding:5px 9px; font-size:13px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #f0b429; outline-offset:2px; }
+  .cores { display:flex; flex-wrap:wrap; gap:8px; }
+  .cores button { background:#fff; color:var(--tinta); border-color:var(--linha); display:flex; align-items:center; gap:7px; }
+  .cores button[aria-pressed=true] { border-color:var(--marca); box-shadow:inset 0 0 0 2px var(--marca); font-weight:600; }
+  .bola { width:16px; height:16px; border-radius:50%; border:1px solid #0003; display:inline-block; }
+  .linha { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  #painel { border-radius:10px; padding:18px; text-align:center; background:#e9e6de; min-height:118px; display:grid; align-content:center; gap:4px; }
+  #painel .titulo { font-size:26px; font-weight:700; }
+  #painel.ok { background:var(--ok); color:#fff; } #painel.mau { background:var(--mau); color:#fff; } #painel.aviso { background:#f6d98a; }
+  .contas { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:12px; }
+  .contas div { border:1px solid var(--linha); border-radius:8px; padding:8px; text-align:center; }
+  .contas b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+  .contas span { font-size:12.5px; color:var(--suave); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--linha); vertical-align:top; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .rolo { overflow-x:auto; }
+  .nota { font-size:13.5px; color:var(--suave); margin:8px 0 0; }
+  .risc { text-decoration:line-through; color:var(--suave); }
+  code { font-size:13px; }
+  @media (max-width:520px) { .contas { grid-template-columns:repeat(2, 1fr); } }
+
+  .oculto { display:none !important; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  header button { background:transparent; border-color:#fff8; }
+</style>
+<link rel="stylesheet" href="../tema.css?v=20261224a">
+<script src="../icones.js?v=20261224a" defer></script>
+</head>
+<body>
+<header><div><h1>Testar pulseiras</h1><span id="quem" style="font-size:13px"></span></div><button id="sair">Sair</button></header>
+<div class="faixa">O teste só lê o chip: não o gasta, não dá entrada a ninguém e não liga a pulseira a nenhum bilhete.</div>
+<main id="entrada" class="oculto"><section><h2>Entrar</h2><p>Entre com o seu nome e PIN.</p><p><a href="../entrar/?para=pulseiras"><button>Entrar</button></a></p></section></main>
+<main id="app" class="oculto">
+  <section aria-labelledby="t1">
+    <h2 id="t1">1. O que vai testar</h2>
+    <label for="evento">Evento</label><select id="evento"></select>
+    <label for="lote">Lote</label><select id="lote"></select>
+    <label id="lcor">Cor das pulseiras que tem na mão</label>
+    <div class="cores" id="cores" role="group" aria-labelledby="lcor"></div>
+    <label id="lchip">Cor do chip dessas pulseiras</label>
+    <div class="cores" id="chips" role="group" aria-labelledby="lchip"></div>
+    <p class="nota" id="resumoEscolha"></p>
+  </section>
+  <section aria-labelledby="t2">
+    <h2 id="t2">2. Ler</h2>
+    <div id="painel" role="status" aria-live="assertive"><div class="titulo">À espera</div><div>Escolha as cores e aproxime uma pulseira.</div></div>
+    <div class="contas" aria-label="Contagem deste lote e cores">
+      <div><b id="cUnicas">0</b><span>Testadas</span></div><div><b id="cOk">0</b><span>OK</span></div>
+      <div><b id="cDesc">0</b><span>Desconhecidas</span></div><div><b id="cAv">0</b><span>Avariadas</span></div>
+    </div>
+    <div class="linha"><button id="btnNfc" class="sec">Ligar leitor NFC</button><button id="btnNaoLe" class="sec">Esta pulseira não lê</button></div>
+    <label for="manual">Número da pulseira, à mão</label>
+    <div class="linha" style="margin-top:0"><input type="text" id="manual" autocomplete="off" style="flex:1; min-width:180px" placeholder="14 letras e números"><button id="btnManual">Registar</button></div>
+    <p class="nota" id="fila"></p><button id="btnEnviar" class="sec peq oculto">Enviar agora as leituras guardadas</button>
+  </section>
+  <section aria-labelledby="t3">
+    <h2 id="t3">3. Contagem por lote e cor</h2>
+    <div class="rolo"><table><thead><tr><th>Lote</th><th>Pulseira</th><th>Chip</th><th class="n">Testadas</th><th class="n">OK</th><th class="n">Desconhecidas</th><th class="n">Lote errado</th><th class="n">Já ligadas</th><th class="n">Avariadas</th><th class="n">Inválidas</th></tr></thead><tbody id="tResumo"></tbody></table></div>
+    <p class="nota" id="noSistema"></p>
+  </section>
+  <section aria-labelledby="t4">
+    <h2 id="t4">4. As suas últimas leituras</h2>
+    <div class="rolo"><table><thead><tr><th>Hora</th><th>Número</th><th>Pulseira e chip</th><th>Resultado</th><th></th></tr></thead><tbody id="tHist"></tbody></table></div>
+  </section>
+</main>
+<script src="../config.js"></script>
+<script type="module">
+// Testar pulseiras (migração teste_pulseiras_2912). Só lê o número do chip (NFC) e regista o teste em pulseiras_testes.
+// Não escreve em pulseiras, inventário, bilhetes nem entradas. Sem rede, guarda as leituras no aparelho e envia depois.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { C, $, esc } from "../comum.js";
+const sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+const CORES = ["azul","preta","creme dourado","vinho","vermelha","amarela","verde","branca","laranja","rosa","roxa","outra"];
+const TINTA = { azul: "#16324f", preta: "#111", "creme dourado": "#ead9b5", vinho: "#6d1220", vermelha: "#c62828", amarela: "#f2c200", verde: "#2e7d32", branca: "#fff", laranja: "#ef6c00", rosa: "#e58fb1", roxa: "#6a3fa0", outra: "#9aa0a6" };
+const NOME = { ok: "OK", desconhecida: "Desconhecida", lote_errado: "Lote errado", ja_associada: "Já ligada a um bilhete", indisponivel: "Fora de uso", avariada: "Avariada (não lê)", invalida: "Leitura inválida" };
+const LS = { get: (k, d) => { try { const x = localStorage.getItem("pt-" + k); return x === null ? d : JSON.parse(x); } catch { return d; } }, set: (k, x) => { try { localStorage.setItem("pt-" + k, JSON.stringify(x)); } catch {} } };
+const uuid = () => { if (crypto.randomUUID) return crypto.randomUUID(); const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20); };
+const limpaUid = (t) => String(t || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+const hora = (iso) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const semRede = (m) => /failed to fetch|networkerror|load failed|network request failed|fetch/i.test(m || "") || navigator.onLine === false;
+const sessao = uuid(); let EVS = [], RES = { lotes: [], linhas: [] }, cor = LS.get("cor", null), chip = LS.get("chip", null), HIST = LS.get("hist", []), FILA = LS.get("fila", []), aEnviar = false;
+const aparelho = (navigator.userAgent.match(/\(([^)]+)\)/) || [, ""])[1].slice(0, 60);
+
+async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) { const e = new Error(error.message || "Erro"); e.rede = semRede(error.message); throw e; } return data; }
+function escolha() { return { sessao, evento_id: $("#evento").value, lote: $("#lote").value, cor, cor_chip: chip, aparelho }; }
+function mostrar(classe, titulo, det) { const p = $("#painel"); p.className = classe; p.innerHTML = '<div class="titulo">' + esc(titulo) + "</div><div>" + esc(det || "") + "</div>"; if (navigator.vibrate) navigator.vibrate(classe === "ok" ? 60 : [120, 60, 120]); }
+function guardaHist(p, r, pendente) { HIST.push({ id: r ? r.id : null, uid: r && r.uid ? r.uid : (p.nao_le ? null : limpaUid(p.uid) || String(p.uid || "").slice(0, 30)), cor: p.cor, cor_chip: p.cor_chip, resultado: r ? r.resultado : null, em: p.lido_em || new Date().toISOString(), pendente: !!pendente }); HIST = HIST.slice(-40); LS.set("hist", HIST); }
+
+async function ler(extra) {
+  const p = Object.assign(escolha(), extra);
+  if (!p.evento_id || !p.lote || !p.cor || !p.cor_chip) return mostrar("aviso", "Falta escolher", "Escolha o evento, o lote, a cor da pulseira e a cor do chip antes de ler.");
+  let r; try { r = await rpc("fn_pulseira_testar", { p }); }
+  catch (e) {
+    if (e.rede) { p.lido_em = new Date().toISOString(); FILA.push(p); LS.set("fila", FILA); guardaHist(p, null, true); mostrar("aviso", "Guardada no aparelho", "Sem rede: segue quando a rede voltar."); return desenhar(); }
+    return mostrar("aviso", "Não registada", e.message);
+  }
+  apresentar(p, r); actualizar();
+}
+function apresentar(p, r) {
+  if (r.duplicado) mostrar("aviso", r.mesma_cor ? "Já testada" : "Já testada com outras cores", r.mesma_cor ? r.uid + ": não conta outra vez." : r.uid + " foi testada como pulseira " + r.cor_anterior + ", chip " + (r.cor_chip_anterior || "sem cor") + ". Se o certo é o que escolheu agora, corrija na lista em baixo.");
+  else if (r.resultado === "ok") mostrar("ok", "OK", r.uid + ", pulseira " + p.cor + ", chip " + p.cor_chip);
+  else mostrar("mau", NOME[r.resultado] || r.resultado, (r.uid ? r.uid + ". " : "") + (r.detalhe || "Ponha esta pulseira de parte."));
+  if (!r.duplicado) guardaHist(p, r, false); else if (!HIST.some((h) => h.id === r.id)) guardaHist(Object.assign({}, p, { cor: r.cor_anterior, cor_chip: r.cor_chip_anterior }), r, false);
+  desenhar();
+}
+async function enviarFila() {
+  if (aEnviar || !FILA.length) return; aEnviar = true; let n = 0;
+  try { while (FILA.length) { const p = FILA[0]; let r; try { r = await rpc("fn_pulseira_testar", { p }); } catch (e) { if (e.rede) break; r = { resultado: null, erro: e.message }; }
+      FILA.shift(); LS.set("fila", FILA); n++; const h = HIST.find((x) => x.pendente && x.em === p.lido_em); if (h) { h.pendente = false; h.id = r.id || null; h.resultado = r.resultado || null; h.erro = r.erro || null; if (r.uid) h.uid = r.uid; } LS.set("hist", HIST); } }
+  finally { aEnviar = false; }
+  if (n) { mostrar("", "Rede de volta", n + " leitura(s) enviada(s). Veja os resultados na lista em baixo."); actualizar(); } desenhar();
+}
+async function actualizar() { const ev = $("#evento").value; if (!ev) return; try { RES = await rpc("fn_pulseiras_teste_resumo", { p_evento: ev }); } catch {} desenhar(); }
+function desenhar() {
+  const e = escolha(), l = RES.linhas.find((x) => x.lote === e.lote && x.cor === cor && (x.cor_chip || null) === chip) || {};
+  $("#cUnicas").textContent = l.unicas || 0; $("#cOk").textContent = l.ok || 0; $("#cDesc").textContent = l.desconhecidas || 0; $("#cAv").textContent = l.avariadas || 0;
+  $("#resumoEscolha").textContent = cor && chip && e.lote ? "A testar: " + ($("#evento").selectedOptions[0] ? $("#evento").selectedOptions[0].textContent : "") + ", " + e.lote + ", pulseira " + cor + ", chip " + chip + "." : "Escolha o evento, o lote, a cor da pulseira e a cor do chip antes de ler.";
+  $("#tResumo").innerHTML = RES.linhas.map((x) => "<tr><td>" + esc(x.lote) + "</td><td>" + esc(x.cor) + "</td><td>" + esc(x.cor_chip || "") + '</td><td class="n">' + [x.unicas, x.ok, x.desconhecidas, x.lote_errado, x.ja_associadas + x.indisponiveis, x.avariadas, x.invalidas].join('</td><td class="n">') + "</td></tr>").join("") || '<tr><td colspan="10">Ainda sem leituras neste evento.</td></tr>';
+  $("#noSistema").textContent = RES.lotes.map((x) => x.lote + ": " + x.no_sistema + " pulseiras na lista do sistema").join("; ");
+  $("#tHist").innerHTML = HIST.slice(-15).reverse().map((t) => '<tr class="' + (t.anulada ? "risc" : "") + '"><td>' + hora(t.em) + "</td><td><code>" + esc(t.uid || "sem leitura") + "</code></td><td>" + esc(t.cor) + ", " + esc(t.cor_chip || "sem cor") + "</td><td>" + (t.pendente ? "À espera de rede" : esc(t.erro || NOME[t.resultado] || "")) + (t.anulada ? " (anulada)" : "") + "</td><td>" +
+    (t.id && !t.anulada ? '<button class="sec peq" data-cor="' + t.id + '">Mudar pulseira</button> <button class="sec peq" data-chip="' + t.id + '">Mudar chip</button> <button class="sec peq" data-anular="' + t.id + '">Anular</button>' : "") + "</td></tr>").join("") || '<tr><td colspan="5">Sem leituras neste aparelho.</td></tr>';
+  $("#fila").textContent = FILA.length ? FILA.length + " leitura(s) guardada(s) no aparelho, à espera de rede. Não feche a página." : ""; $("#btnEnviar").classList.toggle("oculto", !FILA.length);
+}
+function lotes() { const ev = EVS.find((x) => x.evento_id === $("#evento").value); $("#lote").innerHTML = (ev ? ev.lotes : []).map((l) => "<option>" + esc(l.lote) + "</option>").join(""); }
+function botoes(sel, actual) { $(sel).innerHTML = CORES.map((c) => '<button type="button" aria-pressed="' + (c === actual) + '" data-c="' + c + '"><span class="bola" style="background:' + TINTA[c] + '"></span>' + c.charAt(0).toUpperCase() + c.slice(1) + "</button>").join(""); }
+
+async function inicio() {
+  const { data } = await sb.auth.getSession();
+  if (!data || !data.session) { $("#entrada").classList.remove("oculto"); $("#sair").classList.add("oculto"); return; }
+  try { EVS = await rpc("fn_pulseiras_teste_lotes"); } catch (e) { $("#entrada").classList.remove("oculto"); $("#entrada").innerHTML = '<section><h2>Sem acesso</h2><p>' + esc(e.message) + '</p><p><a href="../entrar/?para=pulseiras"><button>Entrar com outro nome</button></a></p></section>'; return; }
+  try { const ac = await rpc("fn_meus_acessos"); $("#quem").textContent = (ac && ac.nome) || ""; } catch {}
+  $("#app").classList.remove("oculto");
+  $("#evento").innerHTML = EVS.map((e) => '<option value="' + esc(e.evento_id) + '">' + esc(e.evento) + "</option>").join(""); const g = LS.get("evento", null); if (g && EVS.some((e) => e.evento_id === g)) $("#evento").value = g; lotes();
+  botoes("#cores", cor); botoes("#chips", chip); desenhar(); actualizar(); enviarFila();
+}
+$("#cores").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return; cor = b.dataset.c; LS.set("cor", cor); botoes("#cores", cor); mostrar("", "À espera", "Aproxime uma pulseira " + cor + "."); desenhar(); });
+$("#chips").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return; chip = b.dataset.c; LS.set("chip", chip); botoes("#chips", chip); desenhar(); });
+$("#evento").addEventListener("change", () => { LS.set("evento", $("#evento").value); lotes(); actualizar(); }); $("#lote").addEventListener("change", desenhar);
+$("#btnNaoLe").addEventListener("click", () => ler({ nao_le: true }));
+$("#btnManual").addEventListener("click", () => { const v = $("#manual").value; if (!v.trim()) return; ler({ uid: v }); $("#manual").value = ""; });
+$("#manual").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#btnManual").click(); });
+$("#btnEnviar").addEventListener("click", enviarFila); window.addEventListener("online", enviarFila);
+$("#tHist").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return; const id = Number(b.dataset.anular || b.dataset.cor || b.dataset.chip), h = HIST.find((x) => x.id === id);
+  try { if (b.dataset.anular) { const m = window.prompt("Motivo para anular esta leitura:"); if (m === null) return; await rpc("fn_pulseira_teste_corrigir", { p_id: id, p_accao: "anular", p_motivo: m }); if (h) h.anulada = true; }
+        else { const c = window.prompt("Cor certa " + (b.dataset.chip ? "do chip" : "da pulseira") + " (" + CORES.join(", ") + "):"); if (c === null) return; await rpc("fn_pulseira_teste_corrigir", b.dataset.chip ? { p_id: id, p_accao: "cor", p_cor_chip: c } : { p_id: id, p_accao: "cor", p_cor: c }); if (h) { if (b.dataset.chip) h.cor_chip = c.trim().toLowerCase(); else h.cor = c.trim().toLowerCase(); } }
+        LS.set("hist", HIST); mostrar("", "Corrigido", "A correcção ficou registada."); actualizar(); }
+  catch (e) { mostrar("aviso", "Não foi possível corrigir", e.message); } });
+$("#btnNfc").addEventListener("click", async () => {
+  if (!("NDEFReader" in window)) { mostrar("aviso", "Este aparelho não lê NFC nesta página", "Use um telemóvel Android com o Chrome, ou escreva o número."); return; }
+  try { const r = new NDEFReader(); await r.scan(); $("#btnNfc").textContent = "Leitor NFC ligado"; $("#btnNfc").disabled = true;
+    let ultimo = "", quando = 0; r.onreading = (ev) => { const u = limpaUid(ev.serialNumber), agora = Date.now(); if (u === ultimo && agora - quando < 1500) return; ultimo = u; quando = agora; ler({ uid: ev.serialNumber }); };
+    r.onreadingerror = () => mostrar("aviso", "Não leu bem", "Aproxime de novo. Se falhar três vezes, toque em \"Esta pulseira não lê\"."); }
+  catch (e) { mostrar("aviso", "NFC indisponível", "Autorize o NFC no telemóvel ou escreva o número."); }
+});
+$("#sair").addEventListener("click", async () => { try { await sb.auth.signOut(); } catch {} location.href = "../entrar/?para=pulseiras"; });
+inicio();
+</script>
+</body>
+</html>
