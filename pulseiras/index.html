@@ -97,8 +97,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { C, $, esc } from "../comum.js";
 const sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-const CORES = ["azul","preta","creme dourado","vinho","vermelha","amarela","verde","branca","laranja","rosa","roxa","outra"];
-const TINTA = { azul: "#16324f", preta: "#111", "creme dourado": "#ead9b5", vinho: "#6d1220", vermelha: "#c62828", amarela: "#f2c200", verde: "#2e7d32", branca: "#fff", laranja: "#ef6c00", rosa: "#e58fb1", roxa: "#6a3fa0", outra: "#9aa0a6" };
+const CORES = ["azul","preta","creme dourado","vermelha","amarela","verde","branca","laranja","rosa","roxa","outra"];
+const TINTA = { azul: "#16324f", preta: "#111", "creme dourado": "#ead9b5", vermelha: "#6d1220", amarela: "#f2c200", verde: "#2e7d32", branca: "#fff", laranja: "#ef6c00", rosa: "#e58fb1", roxa: "#6a3fa0", outra: "#9aa0a6" };
 const NOME = { ok: "OK", desconhecida: "Desconhecida", lote_errado: "Lote errado", ja_associada: "Já ligada a um bilhete", indisponivel: "Fora de uso", avariada: "Avariada (não lê)", invalida: "Leitura inválida" };
 const LS = { get: (k, d) => { try { const x = localStorage.getItem("pt-" + k); return x === null ? d : JSON.parse(x); } catch { return d; } }, set: (k, x) => { try { localStorage.setItem("pt-" + k, JSON.stringify(x)); } catch {} } };
 const uuid = () => { if (crypto.randomUUID) return crypto.randomUUID(); const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20); };
