@@ -234,7 +234,7 @@ async function validarOffline(codigo, agora) {
   return { ...info, resultado: res, offline: true };
 }
 // zona do bilhete (Réveillon na rampa): vem do servidor ou, sem rede, do tipo na lista local
-function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruzado-(vip|normal)$/.test(t.id || "")) return t.id.slice(8);
+function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruzado-(vvip|vip|normal)$/.test(t.id || "")) return t.id.slice(8);
   const i = (t.instrucao || "").toLowerCase(); return i.startsWith("zona vip") ? "vip" : i.startsWith("zona normal") ? "normal" : null; }
 function linhaZona(r) { return r.zona ? [{ t: r.zona === "vvip" ? "ZONA VVIP" : r.zona === "vip" ? "ZONA VIP" : "ZONA NORMAL", c: "zona zona-" + r.zona }] : []; }
 function apresentarValidacao(r) {
@@ -272,12 +272,15 @@ async function ligarPulseira(uid) {
   else if (r.resultado === "ok" && estado.manifesto) { estado.manifesto.pulseiras.push({ uid: r.uid, bilhete_id: b.bilhete_id, estado: "ligada", dentro: true }); guardar(); }
   const p = $("#nfcPasso"); if (!p) return;
   if (r.resultado === "ok") { p.textContent = "Pulseira ligada ✔" + (r.consumivel_mesa ? ` Mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)` : ""); p.className = ""; som(true); setTimeout(fecharResultado, r.consumivel_mesa ? 2500 : 900); }
-  else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!" }[r.resultado] || r.resultado; p.className = ""; som(false); }
+  else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!", pulseira_nao_registada: "Pulseira por registar: ponha-a de parte e use outra.", pulseira_cor_errada: `COR ERRADA: esta pulseira é ${r.cor}. Este bilhete leva a ${r.cor_certa}.` }[r.resultado] || r.resultado; p.className = ""; som(false); }
 }
 function ligarOffline(bilheteId, uid, agora) {
   const u = uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase(); const m = estado.manifesto; if (!m) return { resultado: "sem_lista" };
-  if (m.inventario && !m.inventario.includes(u)) return { resultado: "pulseira_fora_inventario" };
+  const doJantar = (m.pulseiras_cruzadas || []).some((x) => x.uid === u && x.bilhete_id === bilheteId); // a vermelha que este cliente já traz
+  if (m.inventario && !doJantar && !m.inventario.includes(u)) return { resultado: "pulseira_fora_inventario" };
   if (m.pulseiras.find((p) => p.uid === u && p.estado === "ligada")) return { resultado: "pulseira_ja_usada" };
+  if (m.cores && !doJantar) { const cor = m.cores[u], bl = estado.ultimoBilhete || {}; if (!cor) return { resultado: "pulseira_nao_registada" };
+    if (bl.cor && cor !== bl.cor && !(bl.acesso_cruzado && bl.zona === "normal" && cor === "azul")) return { resultado: "pulseira_cor_errada", cor, cor_certa: bl.cor }; }
   if (m.pulseiras.find((p) => p.bilhete_id === bilheteId && p.estado === "ligada")) return { resultado: "bilhete_ja_tem_pulseira" };
   m.pulseiras.push({ uid: u, bilhete_id: bilheteId, estado: "ligada", dentro: true });
   estado.fila.push({ local_id: crypto.randomUUID(), op: "ligar", bilhete_id: bilheteId, uid: u, staff_id: estado.staff.id, registado_em: agora }); guardar(); actualizarLigacao();
