@@ -38,6 +38,7 @@
     bar: '<path d="M5 4h14l-7 8-7-8z"/><path d="M12 12v8M8 20h8"/>',
     pulseira: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="12" cy="12" r="2"/>',
     whatsapp: '<path d="M21 12a8 8 0 0 1-11.7 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M9 9.5c.3 2.6 2.2 4.6 5 5l1.2-1.3-2-1-1 .9c-.9-.4-1.6-1.1-2-2l.9-1-1-2-1.1 1.4z"/>',
+    listas: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>',
     convites: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/><path d="M17 3v4M15 5h4"/>',
     contactos: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.6"/><path d="M8 17c.6-2 2.1-3 4-3s3.4 1 4 3"/>',
     clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.2 4.3 2 5 5.4"/>',

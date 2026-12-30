@@ -20,10 +20,13 @@
   .aviso-wa{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:10px 14px;margin-bottom:12px}
   textarea#waTexto{font-family:inherit;font-size:.95rem}
   details summary{cursor:pointer;margin:10px 0}
+  .filtro{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 9px}.filtro>span{min-width:92px;font-weight:600;font-size:.9rem;color:#374151}.filtro button{background:#fff;border:1px solid var(--borda);border-radius:999px;padding:7px 13px;font-weight:600;font-size:.9rem;min-height:0;width:auto;color:inherit;cursor:pointer}.filtro button.act{background:var(--azul);color:#fff;border-color:var(--azul)}.filtro button i{font-style:normal;font-weight:400;opacity:.75;margin-left:4px}
+  #lTab td,#lTab th{padding:6px 8px;vertical-align:top}#lTab .n{text-align:right}
+  @media print{.topo,#nav,.nimp,.aviso-wa{display:none!important}.contentor{max-width:none;padding:0}.cartao{border:0;box-shadow:none;padding:0}.trocar{overflow:visible}#lTab{font-size:9pt}#lTab thead{display:table-header-group}#lTab tr{break-inside:avoid}body{background:#fff}@page{size:A4 landscape;margin:10mm}}
   @media(max-width:700px){table{font-size:.85rem}}
 </style>
 <link rel="stylesheet" href="../tema.css?v=20261224a">
-<script src="../icones.js?v=20261224a" defer></script>
+<script src="../icones.js?v=20261230a" defer></script>
 </head>
 <body>
 <div class="contentor">
@@ -42,7 +45,7 @@
   </section>
 
   <nav id="nav" class="oculto">
-    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#contactos">Contactos <span id="badgeFu" class="badge oculto" title="Follow-ups novos, para hoje ou em atraso"></span></a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#cashless">Cashless</a><a href="#definicoes">Definições</a>
+    <a href="#painel">Painel</a><a href="#vendas">Vendas <span id="badgeComp" class="badge oculto" title="Comprovativos por verificar"></span></a><a href="#caixa">Caixa <span id="badgeLoy" class="badge oculto" title="Vendas por registar no Loyverse"></span></a><a href="#whatsapp">WhatsApp <span id="badgeWa" class="badge oculto"></span></a><a href="#convites">Convites</a><a href="#listas">Listas</a><a href="#contactos">Contactos <span id="badgeFu" class="badge oculto" title="Follow-ups novos, para hoje ou em atraso"></span></a><a href="#clientes">Clientes</a><a href="#eventos">Eventos</a><a href="#campanhas">Campanhas</a><a href="#mensagens">Mensagens</a><a href="#relatorios">Relatórios</a><a href="#pulseiras">Pulseiras</a><a href="#cashless">Cashless</a><a href="#definicoes">Definições</a>
   </nav>
   <div id="app"></div>
 </div>
@@ -84,7 +87,7 @@ async function arranque() {
 window.addEventListener("hashchange", rota);
 async function rota() { if (!eu) return; const r = location.hash.replace("#", "").split("/"); $$("#nav a").forEach((a) => a.classList.toggle("act", a.getAttribute("href") === "#" + r[0]));
   app.innerHTML = "<p class='mudo'>A carregar…</p>";
-  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, contactos, clientes, campanhas, mensagens, relatorios, pulseiras, cashless, definicoes };
+  const paginas = { painel, eventos, vendas, caixa, whatsapp, convites, listas, contactos, clientes, campanhas, mensagens, relatorios, pulseiras, cashless, definicoes };
   const f = paginas[r[0]] && podeVer(r[0]) ? paginas[r[0]] : painel;
   try { await f(r.slice(1)); }
   catch (e) { app.innerHTML = `<div class="erro">${esc(e.message || e)}</div>`; } }
@@ -521,7 +524,7 @@ async function painel() {
   app.innerHTML = `<h1>Painel</h1>${nWa ? `<div class="aviso-wa"><span><b>${nWa}</b> ${nWa === 1 ? "mensagem" : "mensagens"} de WhatsApp por enviar</span><a class="btn verde" href="#whatsapp">Ver e enviar</a></div>` : ""}<div class="grelha">` + evs.filter((e) => e.estado !== "encerrado" && e.estado !== "cancelado").map((e) => { const c = por[e.id] || {}; return `<div class="cartao kpi"><div class="mudo">${dataCurta(e.inicio_em)} · <span class="etiqueta">${e.estado}</span></div><h3>${esc(e.nome)}</h3>
     <div class="linha"><div><b>${c.bilhetes_emitidos ?? 0}</b><span class="mudo pequeno">bilhetes</span></div><div><b>${mt(c.receita)}</b><span class="mudo pequeno">receita líquida</span></div><div><b>${c.validados ?? 0}</b><span class="mudo pequeno">entraram</span></div></div>
     <div class="mudo pequeno">${c.reservas_por_pagar ?? 0} reservas por pagar · ${c.convites ?? 0} convites · ${c.envios_falhados ?? 0} envios falhados</div>${detalhe(det[e.id])}
-    <p class="acc"><a class="btn" href="#vendas/${e.id}">Vendas</a>${podeVer("eventos") ? `<a class="btn sec" href="#eventos/${e.id}">Editar</a>` : ""}<a class="btn sec" href="../comprar/?e=${e.slug}" target="_blank">Página de compra</a></p></div>`; }).join("") + `</div>`;
+    <p class="acc"><a class="btn" href="#vendas/${e.id}">Vendas</a>${podeVer("listas") ? `<a class="btn sec" href="#listas/${e.id}">Lista de pessoas</a>` : ""}${podeVer("eventos") ? `<a class="btn sec" href="#eventos/${e.id}">Editar</a>` : ""}<a class="btn sec" href="../comprar/?e=${e.slug}" target="_blank">Página de compra</a></p></div>`; }).join("") + `</div>`;
 }
 
 // ---------- eventos ----------
@@ -766,6 +769,59 @@ async function convites() {
   <div class="cartao trocar"><h2>Convites emitidos</h2><table><tr><th>Quando</th><th>Evento</th><th>Convidado</th><th>Tipo</th><th>Motivo</th><th>Por</th><th>Estado</th></tr>${meus.map((b) => `<tr><td class="pequeno">${data(b.emitido_em)}</td><td>${esc(b.evento?.nome)}</td><td><a href="../b/?t=${b.token}" target="_blank">${esc(b.portador_nome)}</a> <span class="mudo pequeno">${b.codigo_curto}</span></td><td>${b.convite_tipo === "convite_especial" ? "★ especial" : "convite"}</td><td>${esc(b.convite_motivo)}</td><td>${esc(b.staff?.nome || "")}</td><td>${b.estado}</td></tr>`).join("")}</table></div>`;
   const fTipos = () => { $("#cTipo").innerHTML = opt(tipos.filter((t) => t.evento_id === $("#cEv").value), "id", (t) => `${t.nome} (${t.tipo === "convite_especial" ? "especial" : "convite"})`); }; $("#cEv").onchange = fTipos; fTipos();
   $("#btnConvite").onclick = async () => { try { const r = await rpc("fn_criar_convite", { p_evento: v("cEv"), p_tipo_bilhete: v("cTipo"), p_nome: v("cNome"), p_telemovel: v("cTel") || null, p_motivo: v("cMotivo"), p_quantidade: Number(v("cQtd")) || 1 }); const comTel = !!v("cTel"); await convites(); $("#cMsg").className = "ok"; $("#cMsg").textContent = `${r.bilhetes.length} convite(s) emitido(s).${comTel ? "" : " Sem telemóvel: imprima o convite a partir da lista abaixo."}`; if (comTel) depoisDeAccao(r.encomenda_id, null); } catch (e) { mostrarErro($("#cMsg"), e); } };
+}
+
+// ---------- listas de pessoas: filtrar, exportar e imprimir (só administração) ----------
+const LISTA = { ev: null, f: {}, tel: true, ordem: "nome", proc: "" };
+const AREAS = { normal: "Normal", vip: "VIP", vvip: "VVIP" };
+const catPessoa = (p) => p.convite === "pago" ? "pago" : p.consumo_minimo ? "conv_com" : "conv_sem";
+const CATS = { pago: "Bilhete pago", conv_sem: "Convite sem consumo mínimo", conv_com: "Convite com consumo mínimo" };
+const SITS = { confirmado: "Confirmado", por_emitir: "Pago, bilhete por emitir", por_pagar: "Reserva por pagar" };
+async function listas([id]) {
+  const evs = (await eventosLista()).filter((e) => ["a_venda", "esgotado"].includes(e.estado)).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  if (!evs.length) { app.innerHTML = "<h1>Listas</h1><p class='mudo'>Não há eventos à venda.</p>"; return; }
+  const ev = evs.find((e) => e.id === id) || evs.find((e) => e.id === LISTA.ev) || evs[0];
+  if (LISTA.ev !== ev.id) { LISTA.ev = ev.id; LISTA.f = { sit: "confirmado" }; LISTA.proc = ""; }
+  const todos = (await rpc("fn_lista_pessoas", { p_evento: ev.id })).map((p) => ({ ...p, cat: catPessoa(p), menor: p.idade_max != null && p.idade_max < 18, sit: p.situacao }));
+  const temArea = todos.some((p) => p.area), temOrigem = todos.some((p) => p.origem === "jantar"), temMenor = todos.some((p) => p.menor), curto = (n) => /rampa/i.test(n) ? "Rampa" : /requinte réveillon/i.test(n) ? "Jantar" : n;
+  const GR = [
+    ...(temArea ? [{ k: "area", t: "Área", v: Object.entries(AREAS), g: (p) => p.area }] : []),
+    { k: "cat", t: "Entrada", v: Object.entries(CATS), g: (p) => p.cat },
+    ...(temOrigem ? [{ k: "origem", t: "Origem", v: [["proprio", "Bilhete da rampa"], ["jantar", "Vem do jantar"]], g: (p) => p.origem }] : []),
+    ...(temMenor ? [{ k: "idade", t: "Idade", v: [["adulto", "Adultos"], ["menor", "Menores de 18"]], g: (p) => p.menor ? "menor" : "adulto" }] : []),
+    { k: "porta", t: "Na porta", v: [["nao", "Por entrar"], ["sim", "Já entraram"]], g: (p) => p.entrou ? "sim" : "nao" },
+    { k: "sit", t: "Pagamento", v: Object.entries(SITS), g: (p) => p.sit },
+  ];
+  const semAcento = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const passa = (p, menos) => GR.every((g) => g.k === menos || !LISTA.f[g.k] || g.g(p) === LISTA.f[g.k]) && (!LISTA.f.tipo || p.tipo === LISTA.f.tipo)
+    && semAcento(LISTA.proc).split(/\s+/).every((w) => !w || semAcento([p.nome, p.comprador, p.telemovel, p.codigo, p.serie, p.mesa, p.motivo, p.convidado_por].join(" ")).includes(w));
+  const ORD = { nome: (p) => semAcento(p.nome), area: (p) => ({ vvip: 0, vip: 1, normal: 2 }[p.area] ?? 3) + semAcento(p.nome), mesa: (p) => (p.mesa ? "0" + String(p.mesa).padStart(6, "0") : "1") + semAcento(p.nome), comprador: (p) => semAcento(p.comprador) + semAcento(p.nome), data: (p) => p.em || "" };
+  const filtradas = () => todos.filter((p) => passa(p)).sort((a, b) => ORD[LISTA.ordem](a) < ORD[LISTA.ordem](b) ? -1 : 1);
+  const descricao = () => [curto(ev.nome), ...GR.map((g) => LISTA.f[g.k] && (g.v.find((x) => x[0] === LISTA.f[g.k]) || [])[1]), LISTA.f.tipo, LISTA.proc && `procura "${LISTA.proc}"`].filter(Boolean).join(", ");
+  app.innerHTML = `<h1>Listas</h1><div class="cartao nimp">
+    <div class="filtro"><span>Evento</span>${evs.map((e) => `<button data-ev="${e.id}" class="${e.id === ev.id ? "act" : ""}">${esc(curto(e.nome))}</button>`).join("")}</div>
+    <div id="lFiltros"></div>
+    <div class="linha" style="flex-wrap:wrap"><input id="lProc" type="search" placeholder="Procurar por nome, telemóvel, código, mesa ou motivo" value="${esc(LISTA.proc)}" style="flex:2;min-width:220px"><select id="lTipo" style="flex:1;min-width:170px"><option value="">Todos os tipos de bilhete</option>${[...new Set(todos.map((p) => p.tipo))].sort().map((t) => `<option ${LISTA.f.tipo === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><select id="lOrd" style="flex:1;min-width:150px">${[["nome", "Ordenar por nome"], ["area", "Ordenar por área"], ["mesa", "Ordenar por mesa"], ["comprador", "Ordenar por comprador"], ["data", "Ordenar por data da compra"]].filter((o) => o[0] !== "area" || temArea).map(([k, t]) => `<option value="${k}" ${LISTA.ordem === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <p class="acc" style="margin-top:10px"><button class="btn" id="lExcel">Exportar Excel</button><button class="btn sec" id="lImp">Imprimir ou guardar em PDF</button><button class="btn sec" id="lLimpar">Limpar filtros</button><label style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="lTel" ${LISTA.tel ? "checked" : ""} style="width:auto;min-height:0"> Incluir telemóveis</label></p></div>
+    <div class="cartao trocar"><p id="lSoma"></p><div id="lTab"></div></div>`;
+  const colunas = () => [["N.º", (p, i) => i + 1], ["Nome", (p) => p.nome || p.comprador || ""], ...(LISTA.tel ? [["Telemóvel", (p) => fmtTel(p.telemovel)]] : []), ...(temArea ? [["Área", (p) => AREAS[p.area] || ""]] : []), ["Tipo de bilhete", (p) => p.tipo], ["Entrada", (p) => CATS[p.cat]],
+    ...(temOrigem ? [["Origem", (p) => p.origem === "jantar" ? "Vem do jantar" : "Bilhete da rampa"]] : []), ["Mesa", (p) => p.mesa || ""], ["Código", (p) => p.codigo || ""], ["Na porta", (p) => p.entrou ? "Entrou às " + hora(p.entrou_em) : ""]];
+  const extra = () => [["Comprador", (p) => p.comprador || ""], ["N.º impresso", (p) => p.serie || ""], ["Valor (MT)", (p) => p.origem === "jantar" ? "" : Number(p.valor || 0)], ["Passagem paga (MT)", (p) => p.origem === "jantar" && Number(p.valor) ? Number(p.valor) : ""], ["Motivo do convite", (p) => p.motivo || ""], ["Convidado por", (p) => p.convidado_por || ""], ["Pagamento", (p) => SITS[p.sit]], ["Data", (p) => data(p.em)], ["Registado por", (p) => p.vendido_por || (p.canal === "online" ? "Online" : "")]];
+  const desenhar = () => { const l = filtradas();
+    $("#lFiltros").innerHTML = GR.map((g) => { const base = todos.filter((p) => passa(p, g.k)); return `<div class="filtro"><span>${g.t}</span><button data-g="${g.k}" data-v="" class="${LISTA.f[g.k] ? "" : "act"}">Todos<i>${base.length}</i></button>${g.v.map(([k, t]) => `<button data-g="${g.k}" data-v="${k}" class="${LISTA.f[g.k] === k ? "act" : ""}">${t}<i>${base.filter((p) => g.g(p) === k).length}</i></button>`).join("")}</div>`; }).join("");
+    $$("#lFiltros button").forEach((b) => b.onclick = () => { LISTA.f[b.dataset.g] = b.dataset.v || undefined; desenhar(); });
+    $("#lSoma").innerHTML = `<b>${l.length} ${l.length === 1 ? "pessoa" : "pessoas"}</b> <span class="mudo">(${esc(descricao())}; ${data(new Date().toISOString())})</span>`;
+    const c = colunas();
+    $("#lTab").innerHTML = l.length ? `<table><thead><tr>${c.map(([t]) => `<th>${t}</th>`).join("")}</tr></thead><tbody>${l.map((p, i) => `<tr>${c.map(([t, f]) => `<td>${t === "Nome" ? "<b>" + esc(f(p, i)) + "</b>" + (p.comprador && semAcento(p.comprador) !== semAcento(p.nome) ? `<br><span class="mudo pequeno">comprado por ${esc(p.comprador)}</span>` : "") : esc(f(p, i))}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      : LISTA.f.cat === "conv_com" ? "<p class='aviso'>Ainda não há convites com consumo mínimo registados no sistema. Os convites em papel sem código só aparecem aqui quando forem registados.</p>" : "<p class='mudo'>Ninguém corresponde a estes filtros.</p>"; };
+  $$("[data-ev]").forEach((b) => b.onclick = () => { if (location.hash === "#listas/" + b.dataset.ev) listas([b.dataset.ev]); else location.hash = "#listas/" + b.dataset.ev; });
+  $("#lProc").oninput = () => { LISTA.proc = $("#lProc").value.trim(); desenhar(); }; $("#lTipo").onchange = () => { LISTA.f.tipo = $("#lTipo").value || undefined; desenhar(); }; $("#lOrd").onchange = () => { LISTA.ordem = $("#lOrd").value; desenhar(); };
+  $("#lTel").onchange = () => { LISTA.tel = $("#lTel").checked; desenhar(); }; $("#lLimpar").onclick = () => { LISTA.f = { sit: "confirmado" }; LISTA.proc = ""; listas([ev.id]); };
+  $("#lImp").onclick = () => { const t = document.title; document.title = "Lista " + descricao().replace(/[^\p{L}\p{N} ,._-]/gu, ""); window.print(); document.title = t; };
+  $("#lExcel").onclick = async () => { const b = $("#lExcel"); b.disabled = true; try { const l = filtradas(), c = [...colunas(), ...extra()], XLSX = await import("https://esm.sh/xlsx@0.18.5"), wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([c.map(([t]) => t), ...l.map((p, i) => c.map(([, f]) => f(p, i)))]); ws["!cols"] = c.map(([t]) => ({ wch: { "N.º": 5, Nome: 30, Comprador: 28, "Tipo de bilhete": 32, Entrada: 28, "Motivo do convite": 28, "Data": 20, "Telemóvel": 18 }[t] || 15 })); ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: l.length, c: c.length - 1 } }) };
+    XLSX.utils.book_append_sheet(wb, ws, "Lista"); XLSX.writeFile(wb, "Lista " + descricao().replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 90) + " " + new Date().toISOString().slice(0, 10) + ".xlsx"); } catch (e) { alert("Não foi possível exportar: " + (e.message || e)); } b.disabled = false; };
+  desenhar();
 }
 
 // ---------- clientes ----------
