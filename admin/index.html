@@ -341,21 +341,26 @@ async function impProcurar() {
     return;
   }
   let preco = null; try { const c = await rpc("fn_cotar_encomenda", { p_evento: r.evento_id, p_itens: [{ tipo_bilhete_id: r.tipo_bilhete_id, quantidade: 1 }], p_telemovel: null }); preco = c.total; } catch {}
-  box.innerHTML = cab + `<p style="font-size:1.4rem">Preço actual: <b>${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
+  const cc = Number(r.convite_consumo || 0), precoHtml = preco == null ? "?" : mt(preco);
+  box.innerHTML = cab + (cc ? `<div class="cx aviso" style="margin:8px 0"><input type="checkbox" id="impConv"><label for="impConv" style="margin:0"><b>O cliente entregou um convite com consumo mínimo ${esc(ZONA_IMP[r.zona])} (${mt(cc)})</b><br><span class="pequeno">Paga ${mt(cc)} e recebe este bilhete e um voucher de ${mt(cc)}. Fique com o convite.</span></label></div>
+    <div id="impVouBox" class="oculto"><input id="impVou" placeholder="Número do voucher entregue (ex.: K${cc}-0001)" style="text-transform:uppercase" autocomplete="off"></div>` : "") + `<p style="font-size:1.4rem">Preço actual: <b id="impPreco">${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
     <div class="linha"><input id="impTel" placeholder="Telemóvel do cliente" style="flex:1"><input id="impNome" placeholder="Nome do cliente" style="flex:1"></div>
     <div class="linha"><select id="impMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
     <input id="impRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><input id="impPromo" placeholder="Código promocional" style="width:170px;text-transform:uppercase"></div>${partesCaixa("imp")}
     <p><button class="btn" id="impOk">Recebi o pagamento: vender ${esc(r.serie)}</button></p><p id="impMsg" class="oculto"></p>`;
   partesLigar("imp", ["#impMeio", "#impRef"]);
+  const conv = () => !!$("#impConv")?.checked;
+  if (cc) $("#impConv").onchange = () => { $("#impVouBox").classList.toggle("oculto", !conv()); $("#impPreco").textContent = conv() ? mt(cc) : precoHtml; $("#impPromo").classList.toggle("oculto", conv()); };
   $("#impOk").onclick = async () => { const meio = $("#impMeio").value, ref = $("#impRef").value.trim(), msg = $("#impMsg");
     let pts = null; try { pts = partesLer("imp"); } catch (e) { msg.textContent = e.message; msg.className = "erro"; return; }
     if (!pts && precisaRef(meio) && !ref) { msg.textContent = "Indique a referência do pagamento."; msg.className = "erro"; return; }
     if (!$("#impTel").value.trim()) { msg.textContent = "Indique o telemóvel do cliente."; msg.className = "erro"; return; }
-    if (!confirm(`Confirmar a venda do bilhete ${r.serie} (${ZONA_IMP[r.zona]}), pago por ${pts ? pts.map((x) => x.nome).join(" e ") : meio}?`)) return;
+    if (conv() && !$("#impVou").value.trim() && !confirm("Não escreveu o número do voucher. Continuar sem o número?")) return;
+    if (!confirm(`Confirmar a venda do bilhete ${r.serie} (${ZONA_IMP[r.zona]})${conv() ? `, com convite de consumo mínimo, por ${mt(cc)}` : ""}, pago por ${pts ? pts.map((x) => x.nome).join(" e ") : meio}?`)) return;
     $("#impOk").disabled = true;
-    try { const v = await rpc("fn_impresso_vender", { p: { codigo: cod, cliente: { telemovel: $("#impTel").value.trim(), nome: $("#impNome").value.trim() }, meio: meioEnum(meio), referencia: ref || null, codigo_promo: $("#impPromo").value.trim() || null, ...(pts ? { partes: pts } : {}) } });
+    try { const v = await rpc("fn_impresso_vender", { p: { codigo: cod, cliente: { telemovel: $("#impTel").value.trim(), nome: $("#impNome").value.trim() }, meio: meioEnum(meio), referencia: ref || null, codigo_promo: conv() ? null : $("#impPromo").value.trim() || null, ...(conv() ? { convite_consumo: true, voucher: $("#impVou").value.trim() || null } : {}), ...(pts ? { partes: pts } : {}) } });
       if (!pts) await registarMeioLoy("venda", v.encomenda_id, meio);
-      box.innerHTML = cab + `<p class="ok"><b>Vendido por ${mt(v.total)}.</b> O bilhete ${esc(v.serie)} já dá entrada. Destaque o canhoto, escreva o seu nome e a data, e lance a venda no Loyverse (aparece na lista abaixo).</p>`;
+      box.innerHTML = cab + `<p class="ok"><b>Vendido por ${mt(v.total)}.</b> O bilhete ${esc(v.serie)} já dá entrada. Destaque o canhoto, escreva o seu nome e a data, e lance a venda no Loyverse (aparece na lista abaixo).${conv() ? `<br><b>Entregue o voucher de ${mt(cc)} e fique com o convite.</b> No Loyverse, lance esta venda na variação "Voucher consumo".` : ""}</p>`;
       $("#impCod").value = ""; impStock(r.evento_id); loyListar(); actualizarBadgeLoy();
     } catch (e) { $("#impOk").disabled = false; msg.textContent = e.message; msg.className = "erro"; } };
 }

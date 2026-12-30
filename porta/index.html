@@ -33,7 +33,7 @@
   .fch.alerta{border:5px solid #facc15}.fch .passo{background:#1e3a8a;color:#fff;border-radius:10px;padding:10px;text-align:center;font-weight:700;margin-top:6px}
   .fch .passo.mau{background:#b91c1c}.fch .passo.bom{background:#15803d}.fch .cont{font-size:1.35rem;font-weight:800;margin:4px 0}
   .fch .btn{width:100%;margin-top:8px;background:#1e3a8a;color:#fff}.fundofixo{position:sticky;bottom:0;width:100%;max-width:440px;padding:8px 0 14px;background:inherit}
-  .r-ok .fundofixo{background:#15803d}.r-nao .fundofixo{background:#b91c1c}.r-esp .fundofixo{background:#92400e}
+  .r-ok .fundofixo{background:#15803d}.r-nao .fundofixo{background:#b91c1c}.r-esp .fundofixo{background:#92400e}.r-aviso .fundofixo{background:#a16207}
   .estado{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:700}
   .on{background:#14532d;color:#bbf7d0}.off{background:#7f1d1d;color:#fecaca}
   .contadores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.contadores div{background:#0f172a;border-radius:10px;padding:10px;text-align:center}.contadores b{display:block;font-size:1.6rem}
@@ -384,6 +384,7 @@ async function moverPulseira(uid) {
   let r = await rpc("fn_mover_pulseira", { p_evento: estado.evento.id, p_uid: uid, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: estado.staff.id });
   if (r === null) r = moverOffline(uid, agora);
   else if (r.resultado === "ok" && estado.manifesto) { const p = estado.manifesto.pulseiras.find((x) => x.uid === uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase()); if (p) { p.dentro = r.dentro; guardar(); } }
+  if (r.resultado === "pulseira_sem_registo") { apresentarAvulsa(limpo(uid), r); return; }
   if (r.resultado === "ok") mostrarResultado("ok", { saida: "SAÍDA", entrada: "ENTRADA", reentrada: "REENTRADA" }[r.movimento] || "REENTRADA", [{ t: r.portador || "", c: "nome" }, { t: r.tipo || "", c: "tipo" }, ...linhaZona(r)], r.cor_hex,
     (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>entrada registada</div>" : "") + (r.consumivel_mesa ? `<div class='pequeno'>mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)</div>` : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
   else if (r.resultado === "sem_acesso_menor") mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Pulseira de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]);
@@ -395,7 +396,7 @@ function moverOffline(uid, agora) {
   let p = m.pulseiras.find((x) => x.uid === u);
   if (!p) { const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (x) p = m.pulseiras.find((y) => y.bilhete_id === x.bilhete_id && y.estado === "ligada"); } // vermelha de quem já tem a 2.ª pulseira
   if (!p) { // pulseira do jantar com acesso a este evento (lista sem rede)
-    const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (!x) return { resultado: "pulseira_desconhecida" };
+    const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (!x && m.cores && m.cores[u]) return { ...infoAvulsa(m.cores[u]), resultado: "pulseira_sem_registo" }; if (!x) return { resultado: "pulseira_desconhecida" };
     m.pulseiras.push({ uid: u, bilhete_id: x.bilhete_id, estado: "ligada", dentro: true });
     estado.fila.push({ local_id: crypto.randomUUID(), op: "mover", uid: u, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); guardar(); actualizarLigacao();
     return { resultado: "ok", movimento: "entrada", portador: x.portador, tipo: x.tipo, zona: x.zona, pulseira_de_outro_evento: true, offline: true };
@@ -405,7 +406,23 @@ function moverOffline(uid, agora) {
   const b = m.bilhetes.find((x) => x.id === p.bilhete_id) || {}; const mov = p.dentro ? "saida" : b.estado === "emitido" ? "entrada" : "reentrada"; p.dentro = !p.dentro;
   if (mov === "entrada") { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta + " (offline)"; } // pulseira entregue antes, na porta do jantar const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
   estado.fila.push({ local_id: crypto.randomUUID(), op: "mover", uid: u, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); guardar(); actualizarLigacao();
+  if (!p.bilhete_id && m.cores?.[u]) return { ...infoAvulsa(m.cores[u]), resultado: "ok", movimento: mov, offline: true };
   return { resultado: "ok", movimento: mov, portador: b.portador, tipo: t.nome, zona: zonaDe(t), cor_hex: t.cor_hex, offline: true };
+}
+// pulseira nossa entregue sem ler bilhete (subida de área): regista-se uma vez e depois serve para sair e voltar
+const infoAvulsa = (cor) => { const z = { azul: "normal", preta: "vip", "creme dourado": "vvip" }[cor] || null; return { cor, zona: z, cor_hex: { azul: "#16324f", preta: "#111827", "creme dourado": "#d9c089" }[cor] || "#6d1220", tipo: `Pulseira ${cor}${z ? ` (${z === "normal" ? "Normal" : z.toUpperCase()})` : ""}` }; };
+function apresentarAvulsa(uid, r) {
+  const naPorta = estado.aba === "entrada", bt = (m, d, t) => `<button class="btn avu" data-m="${m}" data-d="${d}">${t}</button>`;
+  mostrarResultado("aviso", naPorta ? "PULSEIRA NOVA" : "PULSEIRA NOSSA", [{ t: esc(r.tipo), c: "nome" }], r.cor_hex, naPorta
+    ? `<div class="fch"><b class="tit">Vai entregar esta pulseira sem ler bilhete?</b>Só para quem subiu de área e traz o papel PAGO da cabina.${bt("subida", 1, "Recebi o papel PAGO: registar a pulseira")}<div style="margin-top:8px">Se o cliente tem bilhete com QR, toque em Continuar e leia primeiro o bilhete.</div></div>`
+    : `<div class="fch"><b class="tit">A pulseira é válida, mas ficou por registar na entrega</b>Confirme que está fechada no pulso.${bt("por_registar", 1, "A pessoa está a ENTRAR")}${bt("por_registar", 0, "A pessoa está a SAIR")}</div>`);
+  document.querySelectorAll(".avu").forEach((b) => b.onclick = async () => { document.querySelectorAll(".avu").forEach((x) => x.disabled = true); const agora = new Date().toISOString(), dentro = b.dataset.d === "1"; let x;
+    try { x = await rpc("fn_porta_pulseira_avulsa", { p_evento: estado.evento.id, p_uid: uid, p_motivo: b.dataset.m, p_dentro: dentro, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: estado.staff.id }); }
+    catch (e) { mostrarResultado("nao", "Erro", [{ t: esc(e.message) }]); return; }
+    if (x === null) { estado.fila.push({ local_id: crypto.randomUUID(), op: "avulsa", uid, motivo: b.dataset.m, dentro, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); actualizarLigacao(); x = { ...r, resultado: "ok", offline: true }; }
+    if (x.resultado !== "ok") { mostrarResultado("nao", x.resultado === "pulseira_ja_usada" ? "PULSEIRA JÁ ENTREGUE" : "PULSEIRA DESCONHECIDA", [{ t: "Chame o supervisor", c: "tipo" }]); return; }
+    estado.manifesto?.pulseiras.push({ uid, bilhete_id: null, estado: "ligada", dentro }); guardar();
+    mostrarResultado("ok", dentro ? "ENTRADA" : "SAÍDA", [...linhaZona(r), { t: esc(r.tipo), c: "nome" }, { t: "Pulseira registada. Pode sair e voltar a entrar.", c: "tipo" }], r.cor_hex, x.offline ? "<div class='pequeno'>registado sem rede</div>" : ""); carregarContadores(); });
 }
 $("#btnUidManual").onclick = () => moverPulseira($("#uidManual").value);
 
