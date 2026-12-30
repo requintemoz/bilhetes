@@ -186,7 +186,7 @@ async function confirmarPin() { $("#pinErro").classList.add("oculto"); const pin
 
 // ---------- 3. configuração ----------
 async function prepararConfig() { ecra("ecraConfig");
-  const { data } = await sb.from("eventos").select("id, nome, inicio_em").in("estado", ["a_venda", "esgotado"]).order("inicio_em");
+  const { data } = await sb.from("eventos").select("id, nome, inicio_em").or("estado.in.(a_venda,esgotado),and(estado.eq.rascunho,ensaio_de.not.is.null)").order("inicio_em");
   $("#evento").innerHTML = (data || []).map((e) => `<option value="${e.id}" ${estado.evento?.id === e.id ? "selected" : ""}>${e.nome} · ${new Date(e.inicio_em).toLocaleDateString("pt-PT")}</option>`).join("");
   $("#porta").value = estado.porta; $("#dispositivo").value = estado.dispositivo; }
 $("#btnConfig").onclick = async () => { const sel = $("#evento"); estado.evento = { id: sel.value, nome: sel.selectedOptions[0]?.textContent };
