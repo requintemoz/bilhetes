@@ -537,7 +537,7 @@ async function editarEvento(id) {
   app.innerHTML = `<p><a href="#eventos">← Eventos</a></p><h1>${id ? esc(ev.nome) : "Novo evento"}</h1>
   <div class="cartao"><div class="grelha">
     <div>${campo("nome", "Nome", "text", ev.nome)}${campo("slug", "Endereço (slug)", "text", ev.slug, 'placeholder="noite-de-fado"')}<label>Estado</label><select id="estado">${opt(["rascunho", "a_venda", "esgotado", "encerrado", "cancelado"].map((x) => ({ x })), "x", (o) => o.x, ev.estado)}</select></div>
-    <div>${campo("inicio", "Início", "datetime-local", isoLocal(ev.inicio_em))}${campo("portas", "Abertura de portas", "datetime-local", isoLocal(ev.portas_em))}${campo("lotacao", "Lotação (máx. 1.200)", "number", ev.lotacao, 'max="1200" min="1"')}</div>
+    <div>${campo("inicio", "Início", "datetime-local", isoLocal(ev.inicio_em))}${campo("portas", "Abertura de portas", "datetime-local", isoLocal(ev.portas_em))}${campo("lotacao", "Lotação (máx. 5.000)", "number", ev.lotacao, 'max="5000" min="1"')}</div>
     <div>${campo("local", "Local", "text", ev.local || C.LOCAL)}${campo("idade", "Idade mínima", "number", ev.idade_minima)}${campo("transf", "Transferência até (horas antes)", "number", ev.transferencia_ate_horas)}<div class="cx"><input type="checkbox" id="reentrada" ${ev.reentrada_permitida ? "checked" : ""}><label for="reentrada" style="margin:0">Permite saída e reentrada com a pulseira</label></div><div class="cx"><input type="checkbox" id="soInv" ${ev.so_pulseiras_inventario ? "checked" : ""}><label for="soInv" style="margin:0">Só aceita pulseiras do inventário (lista do fornecedor)</label></div></div>
   </div>
   <label>Descrição</label><textarea id="descricao" rows="3">${esc(ev.descricao || "")}</textarea>
