@@ -280,7 +280,7 @@ function htmlCompra(r) { const x = r.extra; if (!x) return ""; const falta = Mat
     ${x.compra_total ? `<div class="cont">Entraram ${x.compra_entraram} de ${x.compra_total}. ${falta ? `Falta${falta > 1 ? "m" : ""} ${falta}.` : "Estão todos."}</div>` : ""}
     ${x.cliente_total > x.compra_total ? `<div>Em todas as compras deste cliente: ${x.cliente_entraram} de ${x.cliente_total}.</div>` : ""}
     ${itens ? `<div>${x.convite ? "Convites" : "Comprou"}: ${itens}</div>` : ""}
-    ${x.convite ? (x.convite_motivo ? `<div>Motivo: ${esc(x.convite_motivo)}</div>` : "") : `<div>Pagou: <b>${mt(x.total)}</b>${x.meio ? " (" + esc(x.meio) + ")" : ""}${x.pago_em ? ", a " + new Date(x.pago_em).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" }) : ""}</div>`}
+    ${x.convite ? (x.convite_motivo ? `<div>Motivo: ${esc(x.convite_motivo)}</div>` : "") : x.total == null ? "" : `<div>Pagou: <b>${mt(x.total)}</b>${x.meio ? " (" + esc(x.meio) + ")" : ""}${x.pago_em ? ", a " + new Date(x.pago_em).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" }) : ""}</div>`}
     ${(x.outras || []).map((o) => `<div>Também: ${curto(o)}</div>`).join("")}</div>`; }
 function linhaMesa(r) { const x = r.extra || {}, m = r.mesa || x.mesa; if (m) return [{ t: `MESA ${esc(m)}`, c: "nome mesa" }];
   return !r.acesso_cruzado && (estado.manifesto?.bilhetes || []).some((b) => b.mesa) ? [{ t: "SEM MESA ATRIBUÍDA: perguntar ao supervisor", c: "tipo" }] : []; }
