@@ -25,6 +25,15 @@
   .resultado .btn{width:100%;max-width:420px;background:#fff;color:#111827}
   .resultado .zona{font-size:2.2rem;font-weight:900;border-radius:12px;padding:6px 22px;letter-spacing:1px;border:4px solid #fff}
   .resultado .zona-vip{background:#fff;color:#b91c1c}.resultado .zona-vvip{background:#1a0f08;color:#e7c06a}.resultado .zona-normal{background:#1d4ed8;color:#fff}
+  .resultado{overflow-y:auto}.resultado.longo{justify-content:flex-start;padding-top:14px;padding-bottom:0}
+  .resultado.longo h1{font-size:2rem}.resultado.longo .nome{font-size:1.5rem}.resultado.longo .mesa{font-size:2.2rem}.resultado.longo .cor{display:none}
+  .fch{width:100%;max-width:440px;background:#fff;color:#111827;border-radius:14px;padding:12px 14px;text-align:left;font-size:1.02rem;line-height:1.4}
+  .fch b.tit{display:block;font-size:1.12rem;margin-bottom:6px}.fch .pul{display:flex;align-items:center;gap:10px;font-size:1.2rem;font-weight:800;padding:6px 0}
+  .fch .pul i{flex:none;width:44px;height:26px;border-radius:13px;border:2px solid #111827}.fch .pul.feito{opacity:.45;text-decoration:line-through}
+  .fch.alerta{border:5px solid #facc15}.fch .passo{background:#1e3a8a;color:#fff;border-radius:10px;padding:10px;text-align:center;font-weight:700;margin-top:6px}
+  .fch .passo.mau{background:#b91c1c}.fch .passo.bom{background:#15803d}.fch .cont{font-size:1.35rem;font-weight:800;margin:4px 0}
+  .fch .btn{width:100%;margin-top:8px;background:#1e3a8a;color:#fff}.fundofixo{position:sticky;bottom:0;width:100%;max-width:440px;padding:8px 0 14px;background:inherit}
+  .r-ok .fundofixo{background:#15803d}.r-nao .fundofixo{background:#b91c1c}.r-esp .fundofixo{background:#92400e}
   .estado{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:700}
   .on{background:#14532d;color:#bbf7d0}.off{background:#7f1d1d;color:#fecaca}
   .contadores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.contadores div{background:#0f172a;border-radius:10px;padding:10px;text-align:center}.contadores b{display:block;font-size:1.6rem}
@@ -150,11 +159,13 @@ function aba(n) { estado.aba = n; for (const b of document.querySelectorAll(".ab
 document.querySelectorAll(".abas button").forEach((b) => b.onclick = () => aba(b.dataset.aba));
 
 function mostrarResultado(classe, titulo, linhas, corHex, extra) {
-  const r = $("#res"); r.className = "resultado r-" + classe;
-  r.innerHTML = `<h1>${titulo}</h1>${corHex ? `<div class="cor" style="background:${corHex}"></div>` : ""}${linhas.map((l) => `<div class="${l.c || ""}">${l.t}</div>`).join("")}${extra || ""}<button class="btn" id="btnFechar">Continuar</button>`;
-  r.classList.remove("oculto"); $("#btnFechar").onclick = fecharResultado; som(classe === "ok" || classe === "esp"); r.scrollTop = 0;
+  const r = $("#res"); r.className = "resultado r-" + classe + (/class="fch/.test(extra || "") ? " longo" : "");
+  r.innerHTML = `<h1>${titulo}</h1>${corHex ? `<div class="cor" style="background:${corHex}"></div>` : ""}${linhas.map((l) => `<div class="${l.c || ""}">${l.t}</div>`).join("")}${extra || ""}<div class="fundofixo"><button class="btn" id="btnFechar">Continuar</button></div>`;
+  r.classList.remove("oculto"); $("#btnFechar").onclick = tentarFechar; som(classe === "ok" || classe === "esp"); r.scrollTop = 0;
 }
-function fecharResultado() { $("#res").classList.add("oculto"); estado.ultimoBilhete = null; ultimaLeitura = ""; }
+// se faltar entregar a 2.ª pulseira ou o voucher, o primeiro toque avisa e só o segundo fecha
+function tentarFechar() { const f = emFalta(), b = $("#btnFechar"); if (f.length && !b.dataset.avisado) { b.dataset.avisado = "1"; b.textContent = `FALTA ENTREGAR: ${f.join(" e ")}. Tocar outra vez para continuar`; som(false); return; } fecharResultado(); }
+function fecharResultado() { $("#res").classList.add("oculto"); estado.ultimoBilhete = null; entrega = null; ultimaLeitura = ""; }
 
 // ---------- ligação ----------
 function actualizarLigacao() { $("#ligacao").textContent = estado.online ? "online" : "sem rede"; $("#ligacao").className = "estado " + (estado.online ? "on" : "off");
@@ -194,7 +205,9 @@ $("#btnConfig").onclick = async () => { const sel = $("#evento"); estado.evento 
   await descarregarManifesto(); $("#evNome").textContent = "· " + estado.evento.nome; ecra("ecraOp"); aba("entrada"); };
 
 async function descarregarManifesto() { const m = await rpc("fn_manifesto_porta", { p_evento: estado.evento.id }, 20000);
-  if (m) { m.porIndice = null; estado.manifesto = m; guardar(); } infoManifesto(); return !!m; }
+  if (m) { m.porIndice = null; const ant = estado.manifesto; let x = null; try { x = await rpc("fn_porta_manifesto_extra", { p_evento: estado.evento.id }, 20000); } catch {}
+    if (x) { m.extra = x.bilhetes; m.cores_segunda = x.cores_segunda; } else if (ant && ant.extra && ant.evento.id === m.evento.id) { m.extra = ant.extra; m.cores_segunda = ant.cores_segunda; }
+    estado.manifesto = m; guardar(); } infoManifesto(); return !!m; }
 function infoManifesto() { const m = estado.manifesto; $("#infoManifesto").textContent = m ? `Lista local: ${m.bilhetes.length} bilhetes, ${m.pulseiras.length} pulseiras ligadas${m.inventario ? `, ${m.inventario.length} chips no inventário` : ""}, de ${new Date(m.gerado_em).toLocaleString("pt-PT")}` : "Sem lista local."; }
 $("#btnManifesto").onclick = descarregarManifesto; $("#btnSync").onclick = sincronizar;
 $("#btnTrocarPin").onclick = () => { estado.staff = null; guardar(); ecra("ecraPin"); };
@@ -208,7 +221,7 @@ async function validar(codigo) {
   if (ocupado) return; ocupado = true;
   try {
     const sid = estado.staff.id, ev = estado.evento.id, agora = new Date().toISOString();
-    let r = await rpc("fn_validar_bilhete", { p_evento: ev, p_codigo: codigo, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: sid });
+    let r = await rpc("fn_porta_validar", { p_evento: ev, p_codigo: codigo, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: sid });
     if (r === null) r = await validarOffline(codigo, agora);
     else if (r.resultado === "ok" && estado.manifesto) { const b = estado.manifesto.bilhetes.find((x) => x.id === r.bilhete_id); if (b) { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta; guardar(); } }
     apresentarValidacao(r);
@@ -225,14 +238,83 @@ async function validarOffline(codigo, agora) {
   const b = m.bilhetes.find((x) => porId ? x.id === porId : (x.h === h || x.hc === hc));
   if (!b) return { resultado: "nao_encontrado" };
   const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
-  const info = { bilhete_id: b.id, codigo: porId || c.length > 10 ? "" : c.toUpperCase(), portador: b.portador, tipo: t.nome, cor: t.cor, cor_hex: t.cor_hex, instrucao: t.instrucao, convite_tipo: b.convite_tipo, convidado_por: b.convidado_por, utilizado_em: b.utilizado_em, utilizado_porta: b.utilizado_porta, mesa: b.mesa || null, zona: zonaDe(t), acesso_cruzado: String(b.tipo_id).startsWith("cruzado-") };
+  const info = { bilhete_id: b.id, codigo: porId || c.length > 10 ? "" : c.toUpperCase(), portador: b.portador, tipo: t.nome, cor: t.cor, cor_hex: t.cor_hex, instrucao: t.instrucao, convite_tipo: b.convite_tipo, convidado_por: b.convidado_por, utilizado_em: b.utilizado_em, utilizado_porta: b.utilizado_porta, mesa: b.mesa || null, zona: zonaDe(t), acesso_cruzado: String(b.tipo_id).startsWith("cruzado-"),
+    pulseira: (m.pulseiras.find((p) => p.bilhete_id === b.id && p.estado === "ligada") || {}).uid || null };
   let res = "ok";
   if (b.estado === "utilizado") res = "ja_usado"; else if (!b.paga) res = "por_pagar";
-  if (res === "ok") { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta + " (offline)"; }
+  if (res === "ok") { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta + " (offline)"; const pj = m.pulseiras.find((p) => p.bilhete_id === b.id && p.estado === "ligada"); if (pj) pj.dentro = true; }
+  info.extra = extraLocal(b);
   estado.fila.push({ local_id: crypto.randomUUID(), op: "validar", codigo: c, resultado: res, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora });
   guardar(); actualizarLigacao();
   return { ...info, resultado: res, offline: true };
 }
+// informação da compra guardada no aparelho; quem já entrou conta-se pela lista local
+function extraLocal(b) { const m = estado.manifesto, x = m?.extra?.[b.id]; if (!x) return null; const e = JSON.parse(JSON.stringify(x));
+  const conta = (campo) => m.bilhetes.filter((y) => y.estado === "utilizado" && m.extra[y.id] && m.extra[y.id][campo] === x[campo]).length;
+  if (x.encomenda_id) e.compra_entraram = Math.max(conta("encomenda_id"), 0); if (x.cliente_id) e.cliente_entraram = conta("cliente_id"); return e; }
+// ---------- o que há para entregar: pulseira(s) e voucher ----------
+let entrega = null; // { r, p1, p2, voucher, fim }
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const mt = (v) => String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " MT";
+const hora = (d) => d ? new Date(d).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "";
+const curto = (t) => esc(t).replace(/^Réveillon na Praia[^:]*:/, "Festa da rampa:").replace(/^Réveillon[^:]*:/, "Jantar:").replace(/Reserva de mesa \(com consumo incluído\)/g, "lugares em mesa VIP").replace(/Mesa VVIP \(entrada e consumo incluídos\)/g, "lugares em mesa VVIP");
+function emFalta() { if (!entrega) return []; const f = []; if (entrega.p2 && !entrega.p2.perguntar) f.push(`pulseira ${entrega.p2.cor}`); if (entrega.voucher) f.push("voucher"); return f; }
+function prepararEntrega(r) { const x = r.extra || {}, s = x.segunda, v = x.voucher;
+  entrega = { r, p1: !r.pulseira && !/sem chip/.test(r.cor || ""), p2: s && !s.ja_entregue ? s : null, voucher: v && !v.entregue_em ? v : null }; }
+function htmlEntrega(r) { const x = r.extra || {}, s = x.segunda, v = x.voucher; let h = "";
+  if (s) { h += `<div class="fch alerta" id="cxPul"><b class="tit">${s.perguntar ? "PODE LEVAR 2 PULSEIRAS" : "ESTE CLIENTE LEVA 2 PULSEIRAS"}</b>
+    <div class="pul ${r.pulseira ? "feito" : ""}" id="pul1"><i style="background:${esc(r.cor_hex)}"></i>1. ${esc(r.cor)} (jantar)</div>
+    <div class="pul ${s.ja_entregue ? "feito" : ""}" id="pul2"><i style="background:${esc(s.cor_hex)}"></i>2. ${esc(s.cor)} (${esc((s.zona || "").toUpperCase())} da rampa)</div>
+    ${s.ja_entregue ? `<div>A 2.ª pulseira já foi entregue${s.em ? " às " + hora(s.em) : ""}.</div>` : s.perguntar ? `<div>O cliente comprou <b>${s.disponiveis}</b> bilhete(s) ${esc((s.zona || "").toUpperCase())} para <b>${s.pessoas}</b> adultos. Pergunte se é esta pessoa que o usa.</div>` : ""}
+    <div class="passo" id="nfcPasso"></div></div>`; }
+  else if (r.pulseira) h += `<div class="fch alerta"><b class="tit">JÁ RECEBEU A PULSEIRA</b>A pulseira ${esc(r.cor)} foi entregue antes. Confirme que está fechada no pulso. <b>Não entregue outra.</b> Se não a tiver, chame o supervisor.</div>`;
+  else h += `<div class="fch"><div class="pul" id="pul1"><i style="background:${esc(r.cor_hex)}"></i>Pulseira ${esc(r.cor)}</div><div class="passo" id="nfcPasso"></div></div>`;
+  if (v) h += v.entregue_em ? `<div class="fch"><b class="tit">Voucher da mesa: já entregue</b>${mt(v.valor)}, às ${hora(v.entregue_em)}${v.entregue_a ? ", com o bilhete de " + esc(v.entregue_a) : ""}. Não entregar outro.</div>`
+    : `<div class="fch alerta" id="cxVou"><b class="tit">ENTREGAR VOUCHER DE ${mt(v.valor)}</b>É a primeira pessoa desta mesa ${esc((v.zona || "").toUpperCase())}. Entregue o voucher impresso. Só vale no bar ${esc((v.zona || "").toUpperCase())} da rampa, não vale no restaurante.<button class="btn" id="btnVoucher">Voucher entregue</button></div>`;
+  return h; }
+const linhaUid = () => `<p class="linha" id="linhaUid" style="width:100%;max-width:440px;flex-wrap:nowrap"><input id="uidLigar" placeholder="Número da pulseira (sem chip)" style="flex:1;min-width:0"><button class="btn" style="width:auto" id="btnLigarManual">Ligar</button></p>`;
+function htmlCompra(r) { const x = r.extra; if (!x) return ""; const falta = Math.max((x.compra_total || 0) - (x.compra_entraram || 0), 0);
+  const itens = (x.itens || []).map((i) => `${i.qtd} x ${esc(i.nome)}`).join(", ").replace(/Reserva de mesa \(com consumo incluído\)/g, "lugares em mesa VIP").replace(/Mesa VVIP \(entrada e consumo incluídos\)/g, "lugares em mesa VVIP");
+  return `<div class="fch"><b class="tit">${x.convite ? "CONVITE" + (x.convidado_por ? " de " + esc(x.convidado_por) : "") : "BILHETE PAGO"}</b>
+    <div>Registado para: <b>${esc(x.comprador || r.portador)}</b></div>
+    ${x.compra_total ? `<div class="cont">Entraram ${x.compra_entraram} de ${x.compra_total}. ${falta ? `Falta${falta > 1 ? "m" : ""} ${falta}.` : "Estão todos."}</div>` : ""}
+    ${x.cliente_total > x.compra_total ? `<div>Em todas as compras deste cliente: ${x.cliente_entraram} de ${x.cliente_total}.</div>` : ""}
+    ${itens ? `<div>${x.convite ? "Convites" : "Comprou"}: ${itens}</div>` : ""}
+    ${x.convite ? (x.convite_motivo ? `<div>Motivo: ${esc(x.convite_motivo)}</div>` : "") : `<div>Pagou: <b>${mt(x.total)}</b>${x.meio ? " (" + esc(x.meio) + ")" : ""}${x.pago_em ? ", a " + new Date(x.pago_em).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" }) : ""}</div>`}
+    ${(x.outras || []).map((o) => `<div>Também: ${curto(o)}</div>`).join("")}</div>`; }
+function linhaMesa(r) { const x = r.extra || {}, m = r.mesa || x.mesa; if (m) return [{ t: `MESA ${esc(m)}`, c: "nome mesa" }];
+  return !r.acesso_cruzado && (estado.manifesto?.bilhetes || []).some((b) => b.mesa) ? [{ t: "SEM MESA ATRIBUÍDA: perguntar ao supervisor", c: "tipo" }] : []; }
+function passo(t, c) { const p = $("#nfcPasso"); if (p) { p.innerHTML = t; p.className = "passo " + (c || ""); } }
+function seguinte() { if (!entrega) return; const e = entrega;
+  if (e.p1) passo(`Aproxime a pulseira ${esc(e.r.cor)}`, "pulsar");
+  else if (e.p2) passo(e.p2.perguntar ? `Se for esta pessoa, aproxime a pulseira ${esc(e.p2.cor)}. Se não, toque em Continuar.` : `Agora a 2.ª: aproxime a pulseira ${esc(e.p2.cor)}`, "pulsar");
+  else { passo("Pulseiras entregues ✔", "bom"); if (e.ligou && !e.voucher) setTimeout(() => { if (entrega === e) fecharResultado(); }, 1100); }
+  if (!e.p1 && !e.p2) $("#linhaUid")?.classList.add("oculto"); limparAviso(); }
+function limparAviso() { const b = $("#btnFechar"); if (b && b.dataset.avisado) { delete b.dataset.avisado; b.textContent = "Continuar"; } }
+function ligarEntrega() { $("#btnLigarManual").onclick = () => { ligarPulseira($("#uidLigar").value); $("#uidLigar").value = ""; }; const v = $("#btnVoucher"); if (v) v.onclick = entregarVoucher; estado.modoNfc = "ligar"; iniciarNfc();
+  if (/sem chip/.test(entrega.r.cor || "")) { passo("Sem chip para ler. Ponha a pulseira e toque em Continuar."); $("#linhaUid").classList.add("oculto"); } else seguinte(); }
+async function entregarVoucher() { const e = entrega, v = e?.voucher; if (!v) return; const b = $("#btnVoucher"); b.disabled = true; const agora = new Date().toISOString(); let r;
+  try { r = await rpc("fn_porta_voucher", { p_evento: estado.evento.id, p_encomenda: v.encomenda_id, p_bilhete: e.r.bilhete_id, p_porta: estado.porta, p_staff: estado.staff.id }); }
+  catch (x) { b.disabled = false; b.textContent = "Erro: " + x.message + ". Tentar outra vez"; som(false); return; }
+  if (r === null) { estado.fila.push({ local_id: crypto.randomUUID(), op: "voucher", encomenda_id: v.encomenda_id, bilhete_id: e.r.bilhete_id, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); actualizarLigacao(); r = { resultado: "ok" }; }
+  const c = $("#cxVou"); if (r.resultado !== "ok" && r.resultado !== "ja_entregue") { b.disabled = false; b.textContent = "Não foi possível registar. Chame o supervisor."; som(false); return; }
+  for (const y of Object.values(estado.manifesto?.extra || {})) if (y.voucher && y.voucher.encomenda_id === v.encomenda_id && !y.voucher.entregue_em) { y.voucher.entregue_em = r.entregue_em || agora; y.voucher.entregue_a = r.entregue_a || e.r.portador; }
+  guardar(); e.voucher = null; limparAviso();
+  if (r.resultado === "ja_entregue") { c.innerHTML = `<b class="tit">ATENÇÃO: este voucher já foi entregue</b>Às ${hora(r.entregue_em)}, com o bilhete de ${esc(r.entregue_a)}. Não entregar outro.`; som(false); return; }
+  c.classList.remove("alerta"); c.innerHTML = `<b class="tit">Voucher de ${mt(v.valor)} entregue ✔</b>`; som(true); if (!e.p1 && !e.p2) { e.ligou = true; if (e.r.resultado === "ok" && !e.r.pulseira) seguinte(); } }
+async function ligarSegunda(uid) { const e = entrega, s = e.p2, agora = new Date().toISOString(), id = e.r.bilhete_id;
+  let r = await rpc("fn_porta_segunda_pulseira", { p_evento: estado.evento.id, p_bilhete: id, p_uid: uid, p_staff: estado.staff.id });
+  if (r === null) r = segundaOffline(uid, agora, s, id);
+  if (r.resultado !== "ok") { passo(esc(r.resultado === "segunda_ja_entregue" ? "A 2.ª pulseira deste bilhete já foi entregue. Não entregar outra." : r.resultado === "sem_segunda" ? "Os bilhetes VIP ou VVIP deste cliente já foram todos entregues." : erroPulseira(r)), "mau"); som(false); return; }
+  const ex = estado.manifesto?.extra || {}; if (ex[id]?.segunda) { ex[id].segunda.ja_entregue = true; ex[id].segunda.em = agora; }
+  if (s.origem === "bilhete" && ex[id]) for (const [k, y] of Object.entries(ex)) if (k !== id && y.cliente_id === ex[id].cliente_id && y.segunda && !y.segunda.ja_entregue && y.segunda.origem === "bilhete") { y.segunda.disponiveis--; y.segunda.pessoas--; y.segunda.perguntar = y.segunda.disponiveis < y.segunda.pessoas; if (y.segunda.disponiveis < 1) delete y.segunda; }
+  if (estado.manifesto?.cores_segunda) delete estado.manifesto.cores_segunda[limpo(uid)];
+  guardar(); if (entrega !== e) return; e.p2 = null; e.ligou = true; $("#pul2")?.classList.add("feito"); som(true); seguinte(); }
+const limpo = (u) => u.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+function segundaOffline(uid, agora, s, id) { const u = limpo(uid), m = estado.manifesto; if (!m || !m.cores_segunda) return { resultado: "sem_lista" }; const cor = m.cores_segunda[u];
+  if (!cor) return { resultado: m.pulseiras.some((p) => p.uid === u) ? "pulseira_e_do_jantar" : "pulseira_nao_registada" }; if (cor !== s.cor) return { resultado: "pulseira_cor_errada", cor, cor_certa: s.cor };
+  estado.fila.push({ local_id: crypto.randomUUID(), op: "segunda", bilhete_id: id, uid: u, staff_id: estado.staff.id, registado_em: agora }); actualizarLigacao(); return { resultado: "ok" }; }
+
 // zona do bilhete (Réveillon na rampa): vem do servidor ou, sem rede, do tipo na lista local
 function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruzado-(vvip|vip|normal)$/.test(t.id || "")) return t.id.slice(8);
   const i = (t.instrucao || "").toLowerCase(); return i.startsWith("zona vip") ? "vip" : i.startsWith("zona normal") ? "normal" : null; }
@@ -245,11 +327,16 @@ function apresentarValidacao(r) {
       estado.ultimoBilhete = r;
       const esp = r.convite_tipo === "convite_especial", conv = r.convite_tipo === "convite";
       const titulo = esp ? "★ CONVITE ESPECIAL" : conv ? "CONVITE" : "VÁLIDO";
-      mostrarResultado(esp ? "esp" : "ok", titulo, [...linhaZona(r), { t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `MESA ${r.mesa}`, c: "nome mesa" }] : []), { t: `${r.tipo} · pulseira ${r.cor}`, c: "tipo" }, ...(conv || esp ? [{ t: `Convidado por ${r.convidado_por || "—"}` }] : [])],
-        r.cor_hex, nomeInst + off + `<div id="nfcPasso" class="pulsar" style="margin-top:12px">Agora aproxime a pulseira ${r.cor}…</div><p class="linha" style="width:100%;max-width:420px"><input id="uidLigar" placeholder="UID manual"><button class="btn" style="width:auto" id="btnLigarManual">Ligar</button></p>`);
-      $("#btnLigarManual").onclick = () => ligarPulseira($("#uidLigar").value);
-      estado.modoNfc = "ligar"; iniciarNfc(); break; }
-    case "ja_usado": mostrarResultado("nao", "JÁ UTILIZADO", [...linhaZona(r), { t: r.portador || "", c: "nome" }, ...(r.mesa ? [{ t: `Mesa ${r.mesa}`, c: "tipo" }] : []), { t: `Entrou às ${r.utilizado_em ? new Date(r.utilizado_em).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "?"} · ${r.utilizado_porta || ""}`, c: "tipo" }], r.cor_hex, off); break;
+      prepararEntrega(r);
+      mostrarResultado(esp ? "esp" : "ok", titulo, [...linhaZona(r), { t: esc(r.portador), c: "nome" }, ...linhaMesa(r), { t: esc(r.tipo) + (r.extra?.compra_total > 1 ? `: entraram <b>${r.extra.compra_entraram} de ${r.extra.compra_total}</b>` : ""), c: "tipo" }],
+        r.cor_hex, htmlEntrega(r) + htmlCompra(r) + nomeInst + off + linhaUid());
+      ligarEntrega(); break; }
+    case "ja_usado": {
+      prepararEntrega(r); const pend = [entrega.p1 ? "pulseira " + r.cor : "", entrega.p2 ? "pulseira " + entrega.p2.cor : "", entrega.voucher ? "voucher de " + mt(entrega.voucher.valor) : ""].filter(Boolean); entrega = null;
+      mostrarResultado("nao", "JÁ UTILIZADO", [...linhaZona(r), { t: esc(r.portador), c: "nome" }, ...linhaMesa(r), { t: `Entrou às ${r.utilizado_em ? hora(r.utilizado_em) : "?"}, ${esc(r.utilizado_porta)}`, c: "tipo" }], r.cor_hex,
+        (r.extra && pend.length ? `<div class="fch" id="cxPend"><b class="tit">Ficou por registar: ${esc(pend.join(", "))}</b>Só com o supervisor, e se for a mesma pessoa que entrou.<button class="btn" id="btnPend">Entregar o que falta</button></div>` : "") + htmlCompra(r) + off);
+      const bp = $("#btnPend"); if (bp) bp.onclick = () => { if (!bp.dataset.ok) { bp.dataset.ok = "1"; bp.textContent = "O supervisor confirmou? Tocar outra vez"; return; } estado.ultimoBilhete = r; prepararEntrega(r); $("#cxPend").outerHTML = htmlEntrega(r) + linhaUid(); ligarEntrega(); };
+      break; }
     case "anulado": mostrarResultado("nao", "ANULADO", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete reemitido, transferido ou cancelado", c: "tipo" }]); break;
     case "por_pagar": mostrarResultado("nao", "POR PAGAR", [{ t: r.portador || "", c: "nome" }, { t: "A encomenda não está paga", c: "tipo" }]); break;
     case "sem_acesso_menor": mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]); break;
@@ -265,15 +352,21 @@ $("#codigoManual").addEventListener("keydown", (e) => { if (e.key === "Enter") $
 
 // ---------- pulseiras ----------
 async function ligarPulseira(uid) {
-  const b = estado.ultimoBilhete; if (!b || !uid) return;
-  const agora = new Date().toISOString();
-  let r = await rpc("fn_ligar_pulseira", { p_evento: estado.evento.id, p_bilhete: b.bilhete_id, p_uid: uid, p_staff: estado.staff.id });
-  if (r === null) r = ligarOffline(b.bilhete_id, uid, agora);
-  else if (r.resultado === "ok" && estado.manifesto) { estado.manifesto.pulseiras.push({ uid: r.uid, bilhete_id: b.bilhete_id, estado: "ligada", dentro: true }); guardar(); }
-  const p = $("#nfcPasso"); if (!p) return;
-  if (r.resultado === "ok") { p.textContent = "Pulseira ligada ✔" + (r.consumivel_mesa ? ` Mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)` : ""); p.className = ""; som(true); setTimeout(fecharResultado, r.consumivel_mesa ? 2500 : 900); }
-  else { p.textContent = { pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!", pulseira_nao_registada: "Pulseira por registar: ponha-a de parte e use outra.", pulseira_cor_errada: `COR ERRADA: esta pulseira é ${r.cor}. Este bilhete leva a ${r.cor_certa}.` }[r.resultado] || r.resultado; p.className = ""; som(false); }
+  const b = estado.ultimoBilhete, e = entrega; if (!b || !e || !uid || e.ocupado) return; const u = limpo(uid);
+  e.ocupado = true; try {
+    if (e.p2 && (!e.p1 || (estado.manifesto?.cores_segunda || {})[u] === e.p2.cor)) { await ligarSegunda(uid); return; } // a ordem das duas pulseiras não importa
+    if (!e.p1) return;
+    const agora = new Date().toISOString();
+    let r = await rpc("fn_ligar_pulseira", { p_evento: estado.evento.id, p_bilhete: b.bilhete_id, p_uid: uid, p_staff: estado.staff.id });
+    if (r === null) r = ligarOffline(b.bilhete_id, uid, agora);
+    else if (r.resultado === "ok" && estado.manifesto) { estado.manifesto.pulseiras.push({ uid: r.uid, bilhete_id: b.bilhete_id, estado: "ligada", dentro: true }); guardar(); }
+    if (entrega !== e) return;
+    if (r.resultado === "ok") { e.p1 = false; e.ligou = true; $("#pul1")?.classList.add("feito"); som(true); seguinte(); }
+    else if (r.resultado === "pulseira_de_outro_evento" && e.p2) await ligarSegunda(uid);
+    else { passo(esc(erroPulseira(r)), "mau"); som(false); }
+  } catch (x) { passo("Erro: " + esc(x.message) + ". Tente outra vez.", "mau"); som(false); } finally { e.ocupado = false; }
 }
+const erroPulseira = (r) => ({ pulseira_ja_usada: "Esta pulseira já está noutro bilhete!", bilhete_ja_tem_pulseira: "Este bilhete já tem pulseira ligada", pulseira_desactivada: "Pulseira desactivada", pulseira_fora_inventario: "Pulseira NÃO reconhecida (fora do inventário)!", pulseira_de_outro_evento: "Pulseira do lote de outro evento: use uma pulseira deste evento!", pulseira_e_do_jantar: "Essa é a pulseira do jantar. Aproxime a segunda.", pulseira_danificada: "Pulseira marcada como danificada", pulseira_perdida: "Pulseira marcada como perdida", pulseira_ja_usada_outro_evento: "Pulseira já usada noutro evento!", pulseira_nao_registada: "Pulseira por registar: ponha-a de parte e use outra.", pulseira_cor_errada: `COR ERRADA: esta pulseira é ${r.cor}. A certa é ${r.cor_certa}.`, sem_lista: "Sem rede e sem lista: chame o supervisor" }[r.resultado] || r.resultado);
 function ligarOffline(bilheteId, uid, agora) {
   const u = uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase(); const m = estado.manifesto; if (!m) return { resultado: "sem_lista" };
   const doJantar = (m.pulseiras_cruzadas || []).some((x) => x.uid === u && x.bilhete_id === bilheteId); // a vermelha que este cliente já traz
@@ -292,14 +385,15 @@ async function moverPulseira(uid) {
   if (r === null) r = moverOffline(uid, agora);
   else if (r.resultado === "ok" && estado.manifesto) { const p = estado.manifesto.pulseiras.find((x) => x.uid === uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase()); if (p) { p.dentro = r.dentro; guardar(); } }
   if (r.resultado === "ok") mostrarResultado("ok", { saida: "SAÍDA", entrada: "ENTRADA", reentrada: "REENTRADA" }[r.movimento] || "REENTRADA", [{ t: r.portador || "", c: "nome" }, { t: r.tipo || "", c: "tipo" }, ...linhaZona(r)], r.cor_hex,
-    (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>pulseira do jantar: entrada registada</div>" : "") + (r.consumivel_mesa ? `<div class='pequeno'>mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)</div>` : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
+    (r.movimento === "entrada" && r.pulseira_de_outro_evento ? "<div class='pequeno'>entrada registada</div>" : "") + (r.consumivel_mesa ? `<div class='pequeno'>mesa com consumível: ${Number(r.saldo_mesa).toLocaleString("pt-PT")} MT (saldo comum da mesa)</div>` : "") + (r.offline ? "<div class='pequeno'>registado sem rede</div>" : ""));
   else if (r.resultado === "sem_acesso_menor") mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Pulseira de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]);
   else mostrarResultado("nao", { pulseira_desconhecida: "PULSEIRA DESCONHECIDA", pulseira_desactivada: "PULSEIRA DESACTIVADA", reentrada_nao_permitida: "REENTRADA NÃO PERMITIDA", sem_lista: "SEM LISTA", outro_evento: "PULSEIRA DE OUTRO EVENTO", anulado: "BILHETE ANULADO", por_pagar: "POR PAGAR", ja_usado: "JÁ ENTROU" }[r.resultado] || r.resultado, [{ t: r.portador || "", c: "nome" }]);
   carregarContadores();
 }
 function moverOffline(uid, agora) {
   const u = uid.replace(/[^0-9a-fA-F]/g, "").toUpperCase(); const m = estado.manifesto; if (!m) return { resultado: "sem_lista" };
-  const p = m.pulseiras.find((x) => x.uid === u);
+  let p = m.pulseiras.find((x) => x.uid === u);
+  if (!p) { const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (x) p = m.pulseiras.find((y) => y.bilhete_id === x.bilhete_id && y.estado === "ligada"); } // vermelha de quem já tem a 2.ª pulseira
   if (!p) { // pulseira do jantar com acesso a este evento (lista sem rede)
     const x = (m.pulseiras_cruzadas || []).find((y) => y.uid === u); if (!x) return { resultado: "pulseira_desconhecida" };
     m.pulseiras.push({ uid: u, bilhete_id: x.bilhete_id, estado: "ligada", dentro: true });
@@ -308,10 +402,10 @@ function moverOffline(uid, agora) {
   }
   if (p.estado !== "ligada") return { resultado: "pulseira_desactivada" };
   if (!p.dentro && !m.evento.reentrada_permitida) return { resultado: "reentrada_nao_permitida" };
-  const mov = p.dentro ? "saida" : "reentrada"; p.dentro = !p.dentro;
-  const b = m.bilhetes.find((x) => x.id === p.bilhete_id) || {}; const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
+  const b = m.bilhetes.find((x) => x.id === p.bilhete_id) || {}; const mov = p.dentro ? "saida" : b.estado === "emitido" ? "entrada" : "reentrada"; p.dentro = !p.dentro;
+  if (mov === "entrada") { b.estado = "utilizado"; b.utilizado_em = agora; b.utilizado_porta = estado.porta + " (offline)"; } // pulseira entregue antes, na porta do jantar const t = m.tipos.find((x) => x.id === b.tipo_id) || {};
   estado.fila.push({ local_id: crypto.randomUUID(), op: "mover", uid: u, porta: estado.porta, dispositivo: estado.dispositivo, staff_id: estado.staff.id, registado_em: agora }); guardar(); actualizarLigacao();
-  return { resultado: "ok", movimento: mov, portador: b.portador, tipo: t.nome, cor_hex: t.cor_hex, offline: true };
+  return { resultado: "ok", movimento: mov, portador: b.portador, tipo: t.nome, zona: zonaDe(t), cor_hex: t.cor_hex, offline: true };
 }
 $("#btnUidManual").onclick = () => moverPulseira($("#uidManual").value);
 
