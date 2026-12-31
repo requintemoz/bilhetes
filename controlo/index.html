@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16324f">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://kbyjspzkcvsurzpypfum.supabase.co https://esm.sh; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Controlo de pulseiras | Bilhetes CNB</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://kbyjspzkcvsurzpypfum.supabase.co https://esm.sh; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Controlo de entrada | Bilhetes CNB</title>
 <link rel="icon" href="../icone.svg">
 <style>
   * { box-sizing:border-box; } .oculto { display:none !important; }
@@ -14,52 +14,64 @@
   header { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 16px; font-size:15px; }
   header button { font:inherit; background:none; color:#fff; border:1px solid #fff8; border-radius:8px; padding:8px 12px; }
   main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; padding:18px; }
-  #t { font-size:clamp(38px, 13vw, 76px); font-weight:800; line-height:1.05; margin:0; } #s { font-size:22px; margin:0; max-width:24em; }
+  #t { font-size:clamp(32px, 10vw, 66px); font-weight:800; line-height:1.05; margin:0; } #s { font-size:22px; margin:0; max-width:24em; }
   body.ok { background:#15803d; } body.nao { background:#b91c1c; }
   .bt { font:inherit; font-weight:700; font-size:21px; padding:18px 26px; border:0; border-radius:12px; background:#fff; color:#16324f; }
-  .guia { width:100%; max-width:440px; background:#0003; border-radius:12px; padding:12px 16px; text-align:left; font-size:17px; } .guia p { margin:6px 0; }
-  .p { display:inline-block; width:38px; height:16px; border-radius:8px; border:2px solid #fff; vertical-align:-2px; margin-right:8px; }
+  .pl { font-size:25px; font-weight:700; background:#fff; color:#1d2430; border-radius:12px; padding:12px 18px; margin:6px 0; } .p { display:inline-block; width:46px; height:20px; border-radius:10px; border:2px solid #1d2430; vertical-align:-3px; margin-right:10px; }
+  video { width:100%; max-width:420px; aspect-ratio:1; object-fit:cover; border-radius:14px; background:#000; } #ex { margin:0; max-width:24em; } #ex:empty, #pul:empty { display:none; }
+  #man { display:flex; gap:8px; width:100%; max-width:420px; } #man input { flex:1; min-width:0; font:inherit; padding:12px; border:0; border-radius:10px; text-transform:uppercase; } #man input::placeholder { text-transform:none; } #man .bt { padding:12px 16px; font-size:18px; }
   footer { padding:10px 16px 18px; text-align:center; font-size:14px; opacity:.85; }
 </style>
 </head>
 <body>
-<header><b>Controlo de pulseiras</b><span id="q"></span><button id="sair">Sair</button></header>
+<header><b>Controlo de entrada</b><span id="q"></span><button id="sair">Sair</button></header>
 <main>
-  <h1 id="t">Pronto</h1><p id="s"></p>
-  <button class="bt oculto" id="ligar">Começar a ler</button>
-  <div class="guia oculto" id="guia"><p><b>Entram:</b></p><div id="sim"></div><p><b>Não entram:</b></p><div id="na"></div></div>
+  <video id="v" class="oculto" playsinline muted></video>
+  <h1 id="t">Pronto</h1><p id="s"></p><div id="pul"></div><p id="ex"></p>
+  <button class="bt oculto" id="ligar">Ligar a câmara</button>
+  <button class="bt oculto" id="cont">Continuar</button>
+  <form id="man" class="oculto"><input id="cod" placeholder="ou escreva o código" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><button class="bt">Validar</button></form>
 </main>
 <footer id="rod"></footer>
 <script src="../config.js"></script>
 <script type="module">
-// Controlo de pulseiras à entrada (31/12/2026): lê o chip e diz se a cor entra. Não liga pulseiras a bilhetes nem regista entradas.
+// Controlo à entrada (31/12/2026): lê o código do bilhete com a câmara e diz que pulseira entregar. Não usa NFC.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const C = window.CNB_CONFIG, $ = (s) => document.querySelector(s), sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-const COR = { preta: ["VIP", "#111827"], vermelha: ["Buffet", "#8a1626"], azul: ["Normal", "#2456a6"], "creme dourado": ["VVIP", "#d9c089"] };
-let regras = null, conta = 0, ultimo = "", quando = 0, timer, audio;
-const mostrar = (cl, t, s) => { document.body.className = cl; $("#t").textContent = t; $("#s").textContent = s; };
+let regras = null, conta = 0, audio, stream, det, jsqr, ocupado = false, livre = false, ultimo = "";
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])), mt = (v) => String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+$)/g, ".") + " MT";
+const hora = (d) => d ? new Date(d).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "?";
+const ver = (id, sim) => $(id).classList.toggle("oculto", !sim);
+function mostrar(cl, t, s, pul = [], ex = "") { document.body.className = cl; $("#t").textContent = t; $("#s").textContent = s; $("#ex").textContent = ex;
+  $("#pul").innerHTML = pul.map((p) => `<div class="pl"><i class="p" style="background:${/^#[0-9a-f]{3,8}$/i.test(p.cor_hex) ? p.cor_hex : "#888"}"></i>Pulseira ${esc(p.cor)}</div>`).join(""); }
 function som(ok) { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); const o = audio.createOscillator(), g = audio.createGain(); o.connect(g); g.connect(audio.destination); o.frequency.value = ok ? 1200 : 220; o.type = ok ? "sine" : "square"; g.gain.value = .25; o.start(); o.stop(audio.currentTime + (ok ? .15 : .5)); } catch {} navigator.vibrate?.(ok ? 80 : [150, 80, 150]); }
-const espera = () => mostrar("", "Aproxime a pulseira", "Encoste o pulso à parte de trás do telemóvel.");
-function ler(uid) { const u = String(uid || "").replace(/[^0-9a-f]/gi, "").toUpperCase(), agora = Date.now(); if (!u || (u === ultimo && agora - quando < 2500)) return; ultimo = u; quando = agora;
-  if (agora > Date.parse(regras.valido_ate)) return fim();
-  const cor = regras.pulseiras[u], nome = cor && (COR[cor]?.[0] || cor), ok = !!cor && regras.aceita.includes(cor);
-  if (ok) { conta++; mostrar("ok", "ENTRA", `Pulseira ${cor} (${nome})`); } else mostrar("nao", "NÃO ENTRA", cor ? `Pulseira ${cor} (${nome}). Não é desta entrada: chame o supervisor.` : "Pulseira desconhecida. Chame o supervisor.");
-  som(ok); $("#guia").classList.add("oculto"); $("#rod").textContent = `Aceites neste telemóvel: ${conta} leituras`; clearTimeout(timer); timer = setTimeout(espera, ok ? 3000 : 6000); }
-function fim() { mostrar("nao", "Terminado", "O acesso deste utilizador já terminou."); $("#ligar").classList.add("oculto"); $("#guia").classList.add("oculto"); }
-const LISTA = (cs) => cs.map((c) => { const p = document.createElement("p"), i = document.createElement("i"); i.className = "p"; i.style.background = COR[c]?.[1] || "#888"; p.append(i, `${c} (${COR[c]?.[0] || c})`); return p; });
-async function arranque() {
-  const { data: { session } } = await sb.auth.getSession(); if (!session) return location.replace("../entrar/?para=controlo");
-  try { const { data, error } = await sb.rpc("fn_controlo_pulseiras"); if (error) throw error; regras = data; try { localStorage.setItem("controlo.regras", JSON.stringify(data)); } catch {} }
-  catch (e) { if (e.code === "42501") { mostrar("nao", "Sem acesso", "Esta conta não faz o controlo de pulseiras, ou o acesso já terminou."); return; }
-    try { regras = JSON.parse(localStorage.getItem("controlo.regras")); } catch {} if (!regras) { mostrar("nao", "Sem rede", "Ligue a internet e recarregue a página."); return; } }
-  if (Date.now() > Date.parse(regras.valido_ate)) return fim();
-  $("#q").textContent = regras.nome; $("#sim").replaceChildren(...LISTA(regras.aceita)); $("#na").replaceChildren(...LISTA(Object.keys(COR).filter((c) => !regras.aceita.includes(c)))); $("#guia").classList.remove("oculto");
-  if (!("NDEFReader" in window)) { mostrar("", "Ver a cor", "Este telemóvel não lê pulseiras. Confirme a cor no pulso e se a pulseira está bem fechada."); return; }
-  mostrar("", "Pronto", "Toque no botão e autorize o NFC."); $("#ligar").classList.remove("oculto"); }
-$("#ligar").onclick = async () => { try { const r = new NDEFReader(); r.onreading = (e) => ler(e.serialNumber); r.onreadingerror = () => { mostrar("nao", "Não leu", "Aproxime outra vez."); som(false); clearTimeout(timer); timer = setTimeout(espera, 3000); }; await r.scan(); $("#ligar").classList.add("oculto"); espera(); try { await navigator.wakeLock?.request("screen"); } catch {} }
-  catch (e) { mostrar("", "NFC desligado", "Ligue o NFC nas definições do telemóvel e toque outra vez. Se não der, confirme a cor no pulso."); } };
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && regras) navigator.wakeLock?.request("screen").catch(() => {}); });
-$("#sair").onclick = async () => { try { localStorage.removeItem("controlo.regras"); await sb.auth.signOut(); } catch {} location.replace("../entrar/?para=controlo"); };
+function espera() { mostrar("", stream ? "Leia o código" : "Pronto", stream ? "Aponte a câmara ao QR do bilhete." : "Ligue a câmara ou escreva o código do bilhete."); ver("#v", !!stream); ver("#ligar", !stream); ver("#cont", false); ver("#man", true); livre = true; }
+function resultado(ok, ...a) { mostrar(ok ? "ok" : "nao", ...a); ver("#v", false); ver("#ligar", false); ver("#man", false); ver("#cont", true); som(ok); }
+async function validar(cod) { if (ocupado || !livre || !cod) return; ocupado = true; livre = false; mostrar("", "A validar", "");
+  try { const { data: r, error } = await sb.rpc("fn_controlo_validar", { p_codigo: cod }); if (error) throw error;
+    const quem = [r.portador, r.buffet ? "Buffet" : r.zona === "vip" ? "VIP" : "", r.mesa ? "Mesa " + r.mesa : ""].filter(Boolean).join(", "), pls = r.pulseiras || [];
+    if (r.resultado === "ok") { conta++; $("#rod").textContent = `Entradas feitas neste telemóvel: ${conta}`;
+      resultado(true, "ENTRA", quem, pls, [`${pls.length > 1 ? "Ponha as duas pulseiras" : "Ponha a pulseira"} no pulso.`, r.total > 1 ? `Entraram ${r.entraram} de ${r.total}.` : "", r.voucher ? `Tem direito a um voucher de ${mt(r.voucher)}: chame o supervisor para o entregar.` : ""].filter(Boolean).join(" ")); }
+    else if (r.resultado === "ja_usado") resultado(false, "JÁ UTILIZADO", `${quem}. Entrou às ${hora(r.utilizado_em)}.`, pls, "Se já traz a pulseira no pulso, pode passar. Sem pulseira, não entra: chame o supervisor. Não entregue outra.");
+    else if (r.resultado === "outra_entrada") resultado(false, "NÃO É DESTA ENTRADA", `${r.portador || ""}. Bilhete ${r.zona === "vvip" ? "VVIP" : "Normal"}.`, [], "Aqui só entram VIP e buffet. Encaminhe a pessoa para a entrada certa. O bilhete continua válido.");
+    else resultado(false, { por_pagar: "POR PAGAR", nao_vendido: "POR PAGAR", anulado: "ANULADO" }[r.resultado] || "NÃO ENCONTRADO", quem || r.serie || "", [], { por_pagar: "Encaminhe para o Caixa.", nao_vendido: "Não foi vendido no Caixa. Encaminhe para o Caixa.", anulado: "Este bilhete foi anulado. Chame o supervisor." }[r.resultado] || "O código não existe. Tente outra vez ou chame o supervisor."); }
+  catch (e) { if (e.code === "42501") resultado(false, "Terminado", "O acesso deste utilizador já terminou."); else resultado(false, "SEM RESPOSTA", "Verifique a internet e leia outra vez."); }
+  finally { ocupado = false; } }
+$("#cont").onclick = () => { espera(); setTimeout(() => { ultimo = ""; }, 1500); };
+$("#man").onsubmit = (e) => { e.preventDefault(); const c = $("#cod").value.trim(); $("#cod").value = ""; validar(c); };
+const tela = document.createElement("canvas");
+async function lerLoop() { const v = $("#v"); if (!stream) return;
+  if (livre && !ocupado && v.readyState >= 2) try { let x = null; if (det) x = (await det.detect(v))[0]?.rawValue; else if (jsqr) { tela.width = v.videoWidth; tela.height = v.videoHeight; const c = tela.getContext("2d", { willReadFrequently: true }); c.drawImage(v, 0, 0); const d = c.getImageData(0, 0, tela.width, tela.height); x = jsqr(d.data, d.width, d.height)?.data; }
+    if (x && x !== ultimo) { ultimo = x; validar(x); } } catch {}
+  setTimeout(lerLoop, 150); }
+$("#ligar").onclick = async () => { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } }); const v = $("#v"); v.srcObject = stream; await v.play();
+    if ("BarcodeDetector" in window) det = new BarcodeDetector({ formats: ["qr_code"] }); else jsqr = (await import("https://esm.sh/jsqr@1.4.0")).default; espera(); lerLoop(); try { await navigator.wakeLock?.request("screen"); } catch {} }
+  catch { stream = null; espera(); $("#s").textContent = "Sem acesso à câmara. Autorize a câmara no navegador ou escreva o código."; } };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && stream) navigator.wakeLock?.request("screen").catch(() => {}); });
+$("#sair").onclick = async () => { try { await sb.auth.signOut(); } catch {} location.replace("../entrar/?para=controlo"); };
+async function arranque() { const { data: { session } } = await sb.auth.getSession(); if (!session) return location.replace("../entrar/?para=controlo");
+  const { data, error } = await sb.rpc("fn_controlo_pulseiras"); if (error) return mostrar("nao", error.code === "42501" ? "Sem acesso" : "Sem rede", error.code === "42501" ? "Esta conta não faz este controlo, ou o acesso já terminou." : "Ligue a internet e recarregue a página.");
+  regras = data; $("#q").textContent = data.nome; espera(); }
 arranque();
 </script>
 </body>
