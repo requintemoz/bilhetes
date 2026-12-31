@@ -305,6 +305,12 @@ async function caixa() {
     <p class="mudo pequeno">Escreva o código impresso por baixo do QR (8 letras) ou leia o QR. O bilhete só passa a válido na porta depois de vendido aqui. O cliente leva o bilhete em papel; não recebe WhatsApp.</p>
     <div class="linha"><input id="impCod" placeholder="Código do bilhete impresso" style="flex:1;text-transform:uppercase"><button class="btn" id="impVer">Procurar</button></div>
     <div id="impRes"></div><p id="impStock" class="mudo pequeno"></p></div>
+  <div class="cartao"><h2>Vender voucher de convite (consumo mínimo)</h2>
+    <p class="mudo pequeno">O cliente entrega o convite, paga 500 MT (Normal), 1.500 MT (VIP) ou 5.000 MT (VVIP) e recebe o voucher. O voucher só dá entrada depois de vendido aqui. À porta é lido como bilhete e devolvido ao cliente, para pagar no bar. Fique com o convite.</p>
+    <div class="linha"><input id="vcNum" placeholder="N.º do 1.º voucher (ex.: K500-0001)" autocomplete="off" style="flex:2;text-transform:uppercase"><input id="vcQtd" type="number" min="1" max="50" value="1" title="Quantidade" style="width:90px"></div>
+    <p class="mudo pequeno">Vários de seguida: escreva o primeiro número e a quantidade.</p>
+    <div class="linha"><select id="vcMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select><input id="vcRef" placeholder="Referência (M-Pesa, E-mola, transferência)" style="flex:1"><input id="vcNome" placeholder="Nome (opcional)" style="flex:1"></div>${partesCaixa("vc")}
+    <p id="vcTot" style="font-size:1.4rem"></p><p><button class="btn" id="vcOk">Recebi o pagamento: vender</button></p><p id="vcMsg" class="oculto"></p></div>
   <div class="cartao"><h2>Passagem a VIP ou VVIP (Réveillon na rampa)</h2>
     <p class="mudo pequeno">Só para o bilhete de adulto do jantar. Cobra-se a diferença do preço em vigor (para Normal, VIP ou VVIP) e o mesmo bilhete passa a VIP ou VVIP. Na porta da rampa a pessoa recebe duas pulseiras: a do jantar e a da área (VIP ou VVIP). Os bilhetes de jovem e de criança não entram na rampa.</p>
     <div class="linha"><input id="vipCod" placeholder="Código do bilhete (ex.: SD8VF3D7)" style="flex:1;text-transform:uppercase"><button class="btn" id="vipVer">Procurar</button></div>
@@ -314,16 +320,36 @@ async function caixa() {
     <div id="loyLista"><p class="mudo">A carregar…</p></div></div>`;
   $("#vipVer").onclick = vipProcurar; $("#vipCod").addEventListener("keydown", (e) => { if (e.key === "Enter") vipProcurar(); });
   $("#impVer").onclick = impProcurar; $("#impCod").addEventListener("keydown", (e) => { if (e.key === "Enter") impProcurar(); });
+  partesLigar("vc", ["#vcMeio", "#vcRef"]); vcLigar();
   await loyListar();
 }
-const ZONA_IMP = { normal: "Normal", vip: "VIP", vvip: "VVIP", convite: "Convites" };
+// voucher de convite com consumo mínimo: vendido aqui, serve de bilhete na porta da rampa
+function vcLer() { const m = /^K(500|1500|5000)-?(\d{1,4})$/.exec($("#vcNum").value.toUpperCase().replace(/\s/g, "")), q = parseInt($("#vcQtd").value, 10); if (!m || !(q >= 1 && q <= 50) || !Number(m[2])) return null;
+  const v = Number(m[1]), n = Number(m[2]), s = (x) => `K${v}-${String(x).padStart(4, "0")}`; return { v, q, zona: { 500: "Normal", 1500: "VIP", 5000: "VVIP" }[v], de: s(n), a: s(n + q - 1), total: v * q }; }
+function vcLigar() { const ver = () => { const x = vcLer(); $("#vcTot").innerHTML = x ? `${x.q} x ${x.zona}: <b>${mt(x.total)}</b> <span class="mudo pequeno">${x.de}${x.q > 1 ? " a " + x.a : ""}</span>` : ""; };
+  $("#vcNum").oninput = ver; $("#vcQtd").oninput = ver;
+  $("#vcOk").onclick = async () => { const b = $("#vcOk"), msg = $("#vcMsg"), x = vcLer(), meio = $("#vcMeio").value, ref = $("#vcRef").value.trim(), mau = (t) => { msg.textContent = t; msg.className = "erro"; };
+    if (!x) return mau("Escreva o número do voucher (ex.: K500-0001) e a quantidade (1 a 50)."); let pts = null; try { pts = partesLer("vc"); } catch (e) { return mau(e.message); }
+    if (!pts && precisaRef(meio) && !ref) return mau("Indique a referência do pagamento.");
+    if (!confirm(`Vender ${x.q} voucher(s) ${x.zona}, ${x.de}${x.q > 1 ? " a " + x.a : ""}, por ${mt(x.total)}, pago por ${pts ? pts.map((y) => y.nome).join(" e ") : meio}?`)) return;
+    b.disabled = true;
+    try { const v = await rpc("fn_voucher_vender", { p: { voucher: x.de, quantidade: x.q, nome: $("#vcNome").value.trim() || null, meio: meioEnum(meio), referencia: ref || null, ...(pts ? { partes: pts } : {}) } });
+      if (!pts) await registarMeioLoy("venda", v.encomenda_id, meio);
+      msg.className = "ok"; msg.innerHTML = `<b>Vendido: ${esc(v.primeiro)}${v.quantidade > 1 ? " a " + esc(v.ultimo) : ""}, ${mt(v.total)}.</b> Já dá entrada. Entregue o voucher e fique com o convite. No Loyverse, use a variação "Voucher consumo".`;
+      $("#vcNum").value = ""; $("#vcQtd").value = "1"; $("#vcRef").value = ""; $("#vcNome").value = ""; ver(); loyListar(); actualizarBadgeLoy();
+    } catch (e) { mau(e.message); } finally { b.disabled = false; } }; }
+const ZONA_IMP = { normal: "Normal", vip: "VIP", vvip: "VVIP", convite: "Convites", voucher: "Vouchers de convite" };
 async function impStock(evento) { try { const r = await rpc("fn_impressos_resumo", { p_evento: evento });
   $("#impStock").textContent = "Impressos deste evento: " + r.map((z) => `${ZONA_IMP[z.zona]} ${z.vendidos} vendidos, ${z.stock} por vender${z.anulados ? ", " + z.anulados + " anulados" : ""}`).join("; ") + "."; } catch {} }
 async function impProcurar() {
-  const cod = $("#impCod").value.trim(), box = $("#impRes"); if (cod.length < 6) return;
+  let cod = $("#impCod").value.trim(); const box = $("#impRes"); if (cod.length < 6) return;
+  cod = /[?&]c=([0-9a-z]{10})\b/i.exec(cod)?.[1].toUpperCase() || cod;
+  const paraVoucher = (n) => { $("#impCod").value = ""; box.innerHTML = `<p class="ok">É um voucher de convite: continue no quadro "Vender voucher de convite", abaixo.</p>`; $("#vcNum").value = n; $("#vcNum").oninput(); $("#vcNum").scrollIntoView({ block: "center" }); };
+  if (/^K(500|1500|5000)-?\d{1,4}$/i.test(cod)) return paraVoucher(cod.toUpperCase());
   box.innerHTML = "<p class='mudo'>A procurar…</p>";
   let r; try { r = await rpc("fn_impresso_ver", { p_codigo: cod }); } catch (e) { box.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
   if (!r.encontrado) { box.innerHTML = `<p class="erro">Bilhete impresso não encontrado. Confirme o código.</p>`; return; }
+  if (/^K\d/.test(r.serie || "")) return paraVoucher(r.serie);
   impStock(r.evento_id);
   const cab = `<p><b>${esc(r.serie)}</b>, ${r.convite ? "Convite (pulseira VVIP, todas as áreas)" : esc(ZONA_IMP[r.zona])} <span class="mudo pequeno">${esc(r.codigo_curto)}</span></p>`;
   if (r.estado !== "stock") { box.innerHTML = cab + `<p class="erro">${r.estado === "vendido" ? "Já vendido em " + data(r.vendido_em) + "." : "Anulado: " + esc(r.anulado_motivo || "")}</p>`; return; }

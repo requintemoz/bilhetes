@@ -230,6 +230,7 @@ $("#btnSair").onclick = async () => { if (estado.fila.length && !confirm(`Há ${
 let ultimaLeitura = "", ocupado = false;
 async function validar(codigo) {
   if (ocupado) return; ocupado = true;
+  codigo = /[?&]c=([0-9A-Za-z]{10})\b/.exec(codigo)?.[1].toUpperCase() || codigo; // QR do voucher de convite com consumo mínimo
   try {
     const sid = estado.staff.id, ev = estado.evento.id, agora = new Date().toISOString();
     let r = await rpc("fn_porta_validar", { p_evento: ev, p_codigo: codigo, p_porta: estado.porta, p_dispositivo: estado.dispositivo, p_staff: sid });
@@ -361,7 +362,7 @@ function apresentarValidacao(r) {
     case "por_pagar": mostrarResultado("nao", "POR PAGAR", [{ t: r.portador || "", c: "nome" }, { t: "A encomenda não está paga", c: "tipo" }]); break;
     case "sem_acesso_menor": mostrarResultado("nao", "MENOR DE 18 ANOS", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete de jovem ou criança do jantar: não entra neste evento (só maiores de 18 anos)", c: "tipo" }]); break;
     case "outro_evento": mostrarResultado("nao", "OUTRO EVENTO", [{ t: "Este bilhete não é deste evento", c: "tipo" }]); break;
-    case "impresso_nao_vendido": mostrarResultado("nao", r.anulado ? "BILHETE ANULADO" : "BILHETE NÃO VENDIDO", [{ t: `Bilhete impresso ${r.serie || ""}`, c: "nome" }, { t: r.anulado ? "Este bilhete foi anulado (perdido ou roubado)" : "Este bilhete impresso não foi vendido no caixa. Encaminhe para o caixa.", c: "tipo" }]); break;
+    case "impresso_nao_vendido": mostrarResultado("nao", r.anulado ? "BILHETE ANULADO" : /^K\d/.test(r.serie || "") ? "VOUCHER POR PAGAR" : "BILHETE NÃO VENDIDO", [{ t: `${/^K\d/.test(r.serie || "") ? "Voucher" : "Bilhete impresso"} ${r.serie || ""}`, c: "nome" }, { t: r.anulado ? "Este bilhete foi anulado (perdido ou roubado)" : "Este bilhete impresso não foi vendido no caixa. Encaminhe para o caixa.", c: "tipo" }]); break;
     case "sem_lista": mostrarResultado("aviso", "SEM REDE E SEM LISTA", [{ t: "Descarregue a lista de bilhetes quando houver rede", c: "tipo" }]); break;
     default: mostrarResultado("nao", "NÃO ENCONTRADO", [{ t: "Código não existe", c: "tipo" }]);
   }
