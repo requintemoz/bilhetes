@@ -150,9 +150,10 @@ async function whatsapp() {
 const MEIOS = [{ x: "Cash", n: "Cash (numerário)", e: "numerario" }, { x: "E-mola", n: "E-mola", e: "emola" }, { x: "M-Pesa", n: "M-Pesa", e: "mpesa" },
   { x: "BIM CNB", n: "BIM CNB", e: "pos_bancario" }, { x: "Cartão - FNB", n: "Cartão - FNB", e: "pos_bancario" },
   { x: "BIM Maputo", n: "BIM Maputo", e: "transferencia" }, { x: "Transferência FNB", n: "Transferência FNB", e: "transferencia" }];
-const meioEnum = (nome) => MEIOS.find((m) => m.x === nome)?.e || "numerario";
+const CREDITO_JS = "Crédito JS Eventos"; // só bilhetes em papel, só gestão; o servidor desconta a comissão (Carlos, 31/12/2026)
+const meioEnum = (nome) => nome === CREDITO_JS ? "credito" : MEIOS.find((m) => m.x === nome)?.e || "numerario";
 const precisaRef = (nome) => ["mpesa", "emola", "mkesh", "transferencia"].includes(meioEnum(nome));
-const MEIO_NOME = { numerario: "Numerário", mpesa: "M-Pesa", emola: "E-mola", mkesh: "mKesh", pos_bancario: "POS bancário", transferencia: "Transferência", convite: "Convite" };
+const MEIO_NOME = { numerario: "Numerário", mpesa: "M-Pesa", emola: "E-mola", mkesh: "mKesh", pos_bancario: "POS bancário", transferencia: "Transferência", credito: "Crédito", convite: "Convite" };
 const NOME_MEIO = MEIO_NOME;
 // Pagamento com vários meios: caixa com linhas (meio, valor, referência). Um valor em branco recebe o resto.
 const partesCaixa = (pre) => `<p style="margin:8px 0 0"><button type="button" class="btn sec" id="${pre}PtBtn">Pagou com mais de um meio</button></p>
@@ -345,7 +346,7 @@ async function impProcurar() {
   box.innerHTML = cab + (cc ? `<div class="cx aviso" style="margin:8px 0"><input type="checkbox" id="impConv"><label for="impConv" style="margin:0"><b>O cliente entregou um convite com consumo mínimo ${esc(ZONA_IMP[r.zona])} (${mt(cc)})</b><br><span class="pequeno">Paga ${mt(cc)} e recebe este bilhete e um voucher de ${mt(cc)}. Fique com o convite.</span></label></div>
     <div id="impVouBox" class="oculto"><input id="impVou" placeholder="Número do voucher entregue (ex.: K${cc}-0001)" style="text-transform:uppercase" autocomplete="off"></div>` : "") + `<p style="font-size:1.4rem">Preço actual: <b id="impPreco">${preco == null ? "?" : mt(preco)}</b> <span class="mudo pequeno">(com código promocional, o desconto aparece depois da venda)</span></p>
     <div class="linha"><input id="impTel" placeholder="Telemóvel do cliente" style="flex:1"><input id="impNome" placeholder="Nome do cliente" style="flex:1"></div>
-    <div class="linha"><select id="impMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}</select>
+    <div class="linha"><select id="impMeio" style="width:auto">${MEIOS.map((m) => `<option value="${esc(m.x)}">${esc(m.n)}</option>`).join("")}${eu.perfil === "admin" ? `<option value="${CREDITO_JS}">${CREDITO_JS} (desconta a comissão)</option>` : ""}</select>
     <input id="impRef" placeholder="Referência (obrigatória excepto numerário)" style="flex:1"><input id="impPromo" placeholder="Código promocional" style="width:170px;text-transform:uppercase"></div>${partesCaixa("imp")}
     <p><button class="btn" id="impOk">Recebi o pagamento: vender ${esc(r.serie)}</button></p><p id="impMsg" class="oculto"></p>`;
   partesLigar("imp", ["#impMeio", "#impRef"]);
