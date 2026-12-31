@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bilhetes | Requinte Wine Restaurante</title>
-<meta name="description" content="Bilhetes para os eventos do Requinte Wine Restaurante no Clube Náutico da Beira. À venda no restaurante Requinte e com vendedores autorizados.">
+<meta name="description" content="Bilhetes para os eventos do Requinte Wine Restaurante no Clube Náutico da Beira. À venda no restaurante Requinte.">
 <link rel="canonical" href="https://bilhetes.requinte.co.mz/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bilhetes para os eventos do Requinte">
-<meta property="og:description" content="Eventos no Clube Náutico da Beira. À venda no restaurante Requinte e com vendedores autorizados.">
+<meta property="og:description" content="Eventos no Clube Náutico da Beira. À venda no restaurante Requinte.">
 <meta property="og:url" content="https://bilhetes.requinte.co.mz/">
 <meta property="og:image" content="https://bilhetes.requinte.co.mz/img/partilha-eventos.jpg">
 <meta property="og:image:width" content="1200">
@@ -156,7 +156,6 @@ a{color:inherit}
   .rodape-in{padding:32px 16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-  .vendedores{list-style:none;margin:14px 0 0;padding:0;max-width:640px}.vendedores li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid rgba(128,128,128,.35)}.vendedores a{grid-column:2;grid-row:1/3;align-self:center;font-weight:700;white-space:nowrap}.vendedores span{font-size:.92em;opacity:.8}
   .so-balcao{margin:14px 0 0;padding:12px 14px;border:1px solid currentColor;border-radius:8px;line-height:1.45}
 </style>
 </head>
@@ -215,7 +214,7 @@ a{color:inherit}
 </footer>
 
 <script src="config.js"></script>
-<script src="vendedores.js"></script>
+<script src="onde-comprar.js"></script>
 <script>
 (function () {
   "use strict";
@@ -300,13 +299,12 @@ a{color:inherit}
 
   // venda online suspensa em todos os eventos: a página deixa de explicar a compra online
   function textosSuspensa(OC) {
-    $(".abertura p").textContent = "Os eventos realizam-se no Clube Náutico da Beira. A venda online está suspensa: neste momento, os bilhetes vendem-se só no restaurante Requinte ou com os vendedores autorizados.";
+    $(".abertura p").textContent = "Os eventos realizam-se no Clube Náutico da Beira. A venda online está suspensa: neste momento, os bilhetes vendem-se só no restaurante Requinte.";
     var info = $("#t-como").parentNode;
     info.innerHTML = "<h2 id=\"t-como\">Onde comprar</h2>"
-      + "<p><b>No restaurante Requinte, no Clube Náutico da Beira:</b> bilhetes para os dois eventos.</p>"
-      + "<p><b>Com os vendedores autorizados:</b> bilhetes para o Réveillon na praia (rampa).</p>" + OC.lista();
+      + "<p>No restaurante Requinte, no Clube Náutico da Beira, para os dois eventos.</p>";
     var pag = $("#t-pag").parentNode;
-    pag.innerHTML = "<h2 id=\"t-pag\">Pagamento</h2><p>O pagamento faz-se no momento da compra, no restaurante Requinte ou com o vendedor autorizado.</p>"
+    pag.innerHTML = "<h2 id=\"t-pag\">Pagamento</h2><p>O pagamento faz-se no momento da compra, no restaurante Requinte.</p>"
       + "<p>Se já fez uma transferência e ainda não recebeu o bilhete, ligue para o <a href=\"tel:+258846262054\">84 626 2054</a>. O bilhete só é emitido depois de o valor entrar na nossa conta.</p>";
     Array.prototype.forEach.call(document.querySelectorAll(".perguntas details"), function (d) {
       if (/reservar agora|para outras pessoas/i.test(d.querySelector("summary").textContent)) d.remove();
