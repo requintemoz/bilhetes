@@ -204,12 +204,21 @@ $("#btnConfig").onclick = async () => { const sel = $("#evento"); estado.evento 
   estado.porta = $("#porta").value || "Porta 1"; estado.dispositivo = $("#dispositivo").value || "POS-1"; guardar();
   await descarregarManifesto(); $("#evNome").textContent = "· " + estado.evento.nome; ecra("ecraOp"); aba("entrada"); };
 
-async function descarregarManifesto() { const m = await rpc("fn_manifesto_porta", { p_evento: estado.evento.id }, 20000);
-  if (m) { m.porIndice = null; const ant = estado.manifesto; let x = null; try { x = await rpc("fn_porta_manifesto_extra", { p_evento: estado.evento.id }, 20000); } catch {}
+async function descarregarManifesto(pode) { const evId = estado.evento.id, m = await rpc("fn_manifesto_porta", { p_evento: evId }, 20000);
+  if (m) { m.porIndice = null; const ant = estado.manifesto; let x = null; try { x = await rpc("fn_porta_manifesto_extra", { p_evento: evId }, 20000); } catch {}
+    if (estado.evento?.id !== evId || (pode && !pode())) return false; // entretanto há alguém a ser atendido: tenta-se depois
     if (x) { m.extra = x.bilhetes; m.cores_segunda = x.cores_segunda; } else if (ant && ant.extra && ant.evento.id === m.evento.id) { m.extra = ant.extra; m.cores_segunda = ant.cores_segunda; }
-    estado.manifesto = m; guardar(); } infoManifesto(); return !!m; }
+    m.recebida = Date.now(); estado.manifesto = m; guardar(); } infoManifesto(); return !!m; }
 function infoManifesto() { const m = estado.manifesto; $("#infoManifesto").textContent = m ? `Lista local: ${m.bilhetes.length} bilhetes, ${m.pulseiras.length} pulseiras ligadas${m.inventario ? `, ${m.inventario.length} chips no inventário` : ""}, de ${new Date(m.gerado_em).toLocaleString("pt-PT")}` : "Sem lista local."; }
-$("#btnManifesto").onclick = descarregarManifesto; $("#btnSync").onclick = sincronizar;
+// a lista actualiza-se sozinha de 10 em 10 minutos, com internet, sem nada por sincronizar e sem ninguém a ser atendido
+let listaTentada = 0, listaEmCurso = false;
+const portaLivre = () => !estado.fila.length && !entrega && $("#res").classList.contains("oculto");
+async function actualizarSozinha() { const agora = Date.now(), m = estado.manifesto;
+  if (listaEmCurso || !navigator.onLine || !estado.evento || !portaLivre() || agora - listaTentada < 120000) return;
+  if (m && m.evento.id === estado.evento.id && m.recebida && agora - m.recebida < 600000) return;
+  listaEmCurso = true; listaTentada = agora; try { await descarregarManifesto(portaLivre); } catch {} finally { listaEmCurso = false; } }
+$("#btnManifesto").onclick = async () => { const b = $("#btnManifesto"); b.disabled = true; b.textContent = "A actualizar..."; let ok = false; try { ok = await descarregarManifesto(); } catch {}
+  b.disabled = false; b.textContent = ok ? "Lista actualizada ✔" : "Não actualizou: ver a internet"; setTimeout(() => { b.textContent = "Actualizar lista de bilhetes"; }, 4000); }; $("#btnSync").onclick = sincronizar;
 $("#btnTrocarPin").onclick = () => { estado.staff = null; guardar(); ecra("ecraPin"); };
 $("#btnReconfig").onclick = prepararConfig;
 // apaga só os dados da porta (a lista do evento e a fila); a sessão é partilhada com o menu digital no mesmo aparelho
@@ -477,7 +486,7 @@ async function sincronizar() { if (!estado.fila.length || !navigator.onLine) ret
   if (!r) return; const feitos = new Set(r.map((x) => x.local_id)); estado.fila = estado.fila.filter((x) => !feitos.has(x.local_id)); guardar(); actualizarLigacao();
   const dup = r.filter((x) => x.resultado === "duplicado").length; if (dup) alert(`${dup} entrada(s) feita(s) sem rede já tinham sido validadas noutro aparelho. Ver relatório de duplicados.`);
   if (estado.fila.length) sincronizar(); else descarregarManifesto(); }
-setInterval(() => { if (estado.evento && $("#ecraOp").offsetParent) { carregarContadores(); sincronizar(); } }, 20000);
+setInterval(() => { if (estado.evento && $("#ecraOp").offsetParent) { carregarContadores(); sincronizar(); actualizarSozinha(); } }, 20000);
 
 // ---------- arranque ----------
 async function arranque() { actualizarLigacao(); const { data: { session } } = await sb.auth.getSession();
