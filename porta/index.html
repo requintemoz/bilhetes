@@ -136,6 +136,8 @@ const sb = createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = (s) => document.querySelector(s);
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem("porta." + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem("porta." + k, JSON.stringify(v)) };
 
+// 31/12/2026 (Carlos): as pulseiras entregam-se à mão, sem ler o chip nem ligar ao bilhete. Pôr true para voltar a usar NFC.
+const COM_NFC = false;
 const estado = {
   staff: LS.get("staff", null), evento: LS.get("evento", null), porta: LS.get("porta", "Porta 1"), dispositivo: LS.get("dispositivo", "POS-1"),
   manifesto: LS.get("manifesto", null), fila: LS.get("fila", []), online: navigator.onLine, ultimoBilhete: null, aba: "entrada", nfc: null, modoNfc: "ligar",
@@ -267,11 +269,20 @@ const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const mt = (v) => String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " MT";
 const hora = (d) => d ? new Date(d).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "";
 const curto = (t) => esc(t).replace(/^Réveillon na Praia[^:]*:/, "Festa da rampa:").replace(/^Réveillon[^:]*:/, "Jantar:").replace(/Reserva de mesa \(com consumo incluído\)/g, "lugares em mesa VIP").replace(/Mesa VVIP \(entrada e consumo incluídos\)/g, "lugares em mesa VVIP");
-function emFalta() { if (!entrega) return []; const f = []; if (entrega.p2 && !entrega.p2.perguntar) f.push(`pulseira ${entrega.p2.cor}`); if (entrega.voucher) f.push("voucher"); return f; }
+function emFalta() { if (!entrega) return []; const f = []; if (COM_NFC && entrega.p2 && !entrega.p2.perguntar) f.push(`pulseira ${entrega.p2.cor}`); if (entrega.voucher) f.push("voucher"); return f; }
 function prepararEntrega(r) { const x = r.extra || {}, s = x.segunda, v = x.voucher;
   entrega = { r, p1: !r.pulseira && !/sem chip/.test(r.cor || ""), p2: s && !s.ja_entregue ? s : null, voucher: v && !v.entregue_em ? v : null }; }
+// sem NFC: diz só que pulseira(s) pôr. A 2.ª entrega-se aqui se vem do próprio bilhete (passagem ou mesa ligada); se foi comprada à parte, é entregue na porta da rampa com esse bilhete
+function htmlPulseirasMao(r) { const s = (r.extra || {}).segunda, pul = (n, c, h, t) => `<div class="pul"><i style="background:${esc(h)}"></i>${n}${esc(c)}${t}</div>`;
+  if (r.acesso_cruzado) { const nz = r.zona === "vip" || r.zona === "vvip";
+    return `<div class="fch alerta"><b class="tit">VEIO DO JANTAR: JÁ DEVE TRAZER ${nz ? "2 PULSEIRAS" : "A PULSEIRA"}</b>${pul("", nz ? "vermelha" : r.cor, nz ? "#b3142b" : r.cor_hex, " (jantar)")}${nz ? pul("", r.cor, r.cor_hex, ` (${r.zona.toUpperCase()})`) : ""}<div class="passo">Confirme no pulso. <b>Não entregue outra.</b> Se faltar alguma, chame o supervisor.</div></div>`; }
+  const duas = s && s.origem !== "bilhete";
+  return `<div class="fch ${duas ? "alerta" : ""}">${duas ? '<b class="tit">ESTE CLIENTE LEVA 2 PULSEIRAS</b>' : ""}${pul(duas ? "1. " : "Pulseira ", r.cor, r.cor_hex, duas ? " (jantar)" : "")}${duas ? pul("2. ", s.cor, s.cor_hex, ` (${esc((s.zona || "").toUpperCase())} da rampa)`) : ""}
+    <div class="passo">Ponha ${duas ? "as duas pulseiras" : "a pulseira"} no pulso e toque em Continuar.</div></div>
+    ${s && !duas ? `<div class="fch">Este cliente comprou à parte bilhetes ${esc((s.zona || "").toUpperCase())} para a rampa. Essa pulseira (${esc(s.cor)}) recebe-se na porta da rampa, com esse bilhete.</div>` : ""}`; }
 function htmlEntrega(r) { const x = r.extra || {}, s = x.segunda, v = x.voucher; let h = "";
-  if (s) { h += `<div class="fch alerta" id="cxPul"><b class="tit">${s.perguntar ? "PODE LEVAR 2 PULSEIRAS" : "ESTE CLIENTE LEVA 2 PULSEIRAS"}</b>
+  if (!COM_NFC) h += htmlPulseirasMao(r);
+  else if (s) { h += `<div class="fch alerta" id="cxPul"><b class="tit">${s.perguntar ? "PODE LEVAR 2 PULSEIRAS" : "ESTE CLIENTE LEVA 2 PULSEIRAS"}</b>
     <div class="pul ${r.pulseira ? "feito" : ""}" id="pul1"><i style="background:${esc(r.cor_hex)}"></i>1. ${esc(r.cor)} (jantar)</div>
     <div class="pul ${s.ja_entregue ? "feito" : ""}" id="pul2"><i style="background:${esc(s.cor_hex)}"></i>2. ${esc(s.cor)} (${esc((s.zona || "").toUpperCase())} da rampa)</div>
     ${s.ja_entregue ? `<div>A 2.ª pulseira já foi entregue${s.em ? " às " + hora(s.em) : ""}.</div>` : s.perguntar ? `<div>O cliente comprou <b>${s.disponiveis}</b> bilhete(s) ${esc((s.zona || "").toUpperCase())} para <b>${s.pessoas}</b> adultos. Pergunte se é esta pessoa que o usa.</div>` : ""}
@@ -281,7 +292,7 @@ function htmlEntrega(r) { const x = r.extra || {}, s = x.segunda, v = x.voucher;
   if (v) h += v.entregue_em ? `<div class="fch"><b class="tit">Voucher da mesa: já entregue</b>${mt(v.valor)}, às ${hora(v.entregue_em)}${v.entregue_a ? ", com o bilhete de " + esc(v.entregue_a) : ""}. Não entregar outro.</div>`
     : `<div class="fch alerta" id="cxVou"><b class="tit">ENTREGAR VOUCHER DE ${mt(v.valor)}</b>É a primeira pessoa desta mesa ${esc((v.zona || "").toUpperCase())}. Entregue o voucher impresso. Só vale no bar ${esc((v.zona || "").toUpperCase())} da rampa, não vale no restaurante.<button class="btn" id="btnVoucher">Voucher entregue</button></div>`;
   return h; }
-const linhaUid = () => `<p class="linha" id="linhaUid" style="width:100%;max-width:440px;flex-wrap:nowrap"><input id="uidLigar" placeholder="Número da pulseira (sem chip)" style="flex:1;min-width:0"><button class="btn" style="width:auto" id="btnLigarManual">Ligar</button></p>`;
+const linhaUid = () => !COM_NFC ? "" : `<p class="linha" id="linhaUid" style="width:100%;max-width:440px;flex-wrap:nowrap"><input id="uidLigar" placeholder="Número da pulseira (sem chip)" style="flex:1;min-width:0"><button class="btn" style="width:auto" id="btnLigarManual">Ligar</button></p>`;
 function htmlCompra(r) { const x = r.extra; if (!x) return ""; const falta = Math.max((x.compra_total || 0) - (x.compra_entraram || 0), 0);
   const itens = (x.itens || []).map((i) => `${i.qtd} x ${esc(i.nome)}`).join(", ").replace(/Reserva de mesa \(com consumo incluído\)/g, "lugares em mesa VIP").replace(/Mesa VVIP \(entrada e consumo incluídos\)/g, "lugares em mesa VVIP");
   return `<div class="fch"><b class="tit">${x.convite ? "CONVITE" + (x.convidado_por ? " de " + esc(x.convidado_por) : "") : "BILHETE PAGO"}</b>
@@ -294,13 +305,13 @@ function htmlCompra(r) { const x = r.extra; if (!x) return ""; const falta = Mat
 function linhaMesa(r) { const x = r.extra || {}, m = r.mesa || x.mesa; if (m) return [{ t: `MESA ${esc(m)}`, c: "nome mesa" }];
   return !r.acesso_cruzado && (estado.manifesto?.bilhetes || []).some((b) => b.mesa) ? [{ t: "SEM MESA ATRIBUÍDA: perguntar ao supervisor", c: "tipo" }] : []; }
 function passo(t, c) { const p = $("#nfcPasso"); if (p) { p.innerHTML = t; p.className = "passo " + (c || ""); } }
-function seguinte() { if (!entrega) return; const e = entrega;
+function seguinte() { if (!entrega) return; if (!COM_NFC) { limparAviso(); return; } const e = entrega;
   if (e.p1) passo(`Aproxime a pulseira ${esc(e.r.cor)}`, "pulsar");
   else if (e.p2) passo(e.p2.perguntar ? `Se for esta pessoa, aproxime a pulseira ${esc(e.p2.cor)}. Se não, toque em Continuar.` : `Agora a 2.ª: aproxime a pulseira ${esc(e.p2.cor)}`, "pulsar");
   else { passo("Pulseiras entregues ✔", "bom"); if (e.ligou && !e.voucher) setTimeout(() => { if (entrega === e) fecharResultado(); }, 1100); }
   if (!e.p1 && !e.p2) $("#linhaUid")?.classList.add("oculto"); limparAviso(); }
 function limparAviso() { const b = $("#btnFechar"); if (b && b.dataset.avisado) { delete b.dataset.avisado; b.textContent = "Continuar"; } }
-function ligarEntrega() { $("#btnLigarManual").onclick = () => { ligarPulseira($("#uidLigar").value); $("#uidLigar").value = ""; }; const v = $("#btnVoucher"); if (v) v.onclick = entregarVoucher; estado.modoNfc = "ligar"; iniciarNfc();
+function ligarEntrega() { if (!COM_NFC) { const v = $("#btnVoucher"); if (v) v.onclick = entregarVoucher; return; } $("#btnLigarManual").onclick = () => { ligarPulseira($("#uidLigar").value); $("#uidLigar").value = ""; }; const v = $("#btnVoucher"); if (v) v.onclick = entregarVoucher; estado.modoNfc = "ligar"; iniciarNfc();
   if (/sem chip/.test(entrega.r.cor || "")) { passo("Sem chip para ler. Ponha a pulseira e toque em Continuar."); $("#linhaUid").classList.add("oculto"); } else seguinte(); }
 async function entregarVoucher() { const e = entrega, v = e?.voucher; if (!v) return; const b = $("#btnVoucher"); b.disabled = true; const agora = new Date().toISOString(); let r;
   try { r = await rpc("fn_porta_voucher", { p_evento: estado.evento.id, p_encomenda: v.encomenda_id, p_bilhete: e.r.bilhete_id, p_porta: estado.porta, p_staff: estado.staff.id }); }
@@ -329,7 +340,7 @@ function zonaDe(t) { if (!t) return null; if (t.zona) return t.zona; if (/^cruza
   const i = (t.instrucao || "").toLowerCase(); return i.startsWith("zona vip") ? "vip" : i.startsWith("zona normal") ? "normal" : null; }
 function linhaZona(r) { return r.zona ? [{ t: r.zona === "vvip" ? "ZONA VVIP" : r.zona === "vip" ? "ZONA VIP" : "ZONA NORMAL", c: "zona zona-" + r.zona }] : []; }
 function apresentarValidacao(r) {
-  const nomeInst = r.instrucao ? `<div class="tipo">${r.instrucao}</div>` : "";
+  const nomeInst = r.instrucao && (COM_NFC || !r.acesso_cruzado) ? `<div class="tipo">${r.instrucao}</div>` : "";
   const off = r.offline ? `<div class="pequeno">registado sem rede</div>` : "";
   switch (r.resultado) {
     case "ok": {
@@ -341,9 +352,9 @@ function apresentarValidacao(r) {
         r.cor_hex, htmlEntrega(r) + htmlCompra(r) + nomeInst + off + linhaUid());
       ligarEntrega(); break; }
     case "ja_usado": {
-      prepararEntrega(r); const pend = [entrega.p1 ? "pulseira " + r.cor : "", entrega.p2 ? "pulseira " + entrega.p2.cor : "", entrega.voucher ? "voucher de " + mt(entrega.voucher.valor) : ""].filter(Boolean); entrega = null;
+      prepararEntrega(r); const pend = [COM_NFC && entrega.p1 ? "pulseira " + r.cor : "", COM_NFC && entrega.p2 ? "pulseira " + entrega.p2.cor : "", entrega.voucher ? "voucher de " + mt(entrega.voucher.valor) : ""].filter(Boolean); entrega = null;
       mostrarResultado("nao", "JÁ UTILIZADO", [...linhaZona(r), { t: esc(r.portador), c: "nome" }, ...linhaMesa(r), { t: `Entrou às ${r.utilizado_em ? hora(r.utilizado_em) : "?"}, ${esc(r.utilizado_porta)}`, c: "tipo" }], r.cor_hex,
-        (r.extra && pend.length ? `<div class="fch" id="cxPend"><b class="tit">Ficou por registar: ${esc(pend.join(", "))}</b>Só com o supervisor, e se for a mesma pessoa que entrou.<button class="btn" id="btnPend">Entregar o que falta</button></div>` : "") + htmlCompra(r) + off);
+        (r.extra && pend.length ? `<div class="fch" id="cxPend"><b class="tit">Ficou por registar: ${esc(pend.join(", "))}</b>Só com o supervisor, e se for a mesma pessoa que entrou.<button class="btn" id="btnPend">Entregar o que falta</button></div>` : "") + (COM_NFC ? "" : `<div class="fch">Se a pessoa já entrou e voltou, basta mostrar a pulseira no pulso. <b>Sem pulseira, não entra com este bilhete:</b> chame o supervisor.</div>`) + htmlCompra(r) + off);
       const bp = $("#btnPend"); if (bp) bp.onclick = () => { if (!bp.dataset.ok) { bp.dataset.ok = "1"; bp.textContent = "O supervisor confirmou? Tocar outra vez"; return; } estado.ultimoBilhete = r; prepararEntrega(r); $("#cxPend").outerHTML = htmlEntrega(r) + linhaUid(); ligarEntrega(); };
       break; }
     case "anulado": mostrarResultado("nao", "ANULADO", [{ t: r.portador || "", c: "nome" }, { t: "Bilhete reemitido, transferido ou cancelado", c: "tipo" }]); break;
@@ -437,6 +448,7 @@ $("#btnUidManual").onclick = () => moverPulseira($("#uidManual").value);
 
 // Web NFC (Chrome Android). Em iPhone não existe: usar UID manual ou um leitor USB/BT que escreva como teclado.
 async function iniciarNfc() {
+  if (!COM_NFC) return;
   if (!("NDEFReader" in window)) { const e = $("#nfcEstadoSaida"); if (e) e.textContent = "NFC não disponível neste aparelho: use o UID manual."; return; }
   if (estado.nfc) return;
   try { const r = new NDEFReader(); await r.scan(); estado.nfc = r;
@@ -480,7 +492,7 @@ $("#btnProcurar").onclick = async () => { const t = $("#procurarTexto").value.tr
 // ---------- contadores e sincronização ----------
 async function carregarContadores() { let c = await rpc("fn_contadores_porta", { p_evento: estado.evento.id }, 4000);
   if (c === null && estado.manifesto) { const m = estado.manifesto; c = { lotacao: m.evento.lotacao, emitidos: m.bilhetes.length, entrados: m.bilhetes.filter((b) => b.estado === "utilizado").length, dentro: m.pulseiras.filter((p) => p.estado === "ligada" && p.dentro).length, por_validar: m.bilhetes.filter((b) => b.estado === "emitido").length }; }
-  if (!c) return; $("#contadores").innerHTML = `<div><b class="num">${c.entrados}</b>entrados</div><div><b class="num">${c.dentro}</b>dentro</div><div><b class="num">${c.por_validar}</b>por validar</div><div><b class="num">${c.lotacao - c.dentro}</b>lugares livres</div><div><b class="num">${c.recusas ?? "–"}</b>recusas</div><div><b class="num">${c.duplicados ?? "–"}</b>duplicados</div>`; }
+  if (!c) return; $("#contadores").innerHTML = `<div><b class="num">${c.entrados}</b>entrados</div>${COM_NFC ? `<div><b class="num">${c.dentro}</b>dentro</div>` : ""}<div><b class="num">${c.por_validar}</b>por validar</div><div><b class="num">${c.lotacao - (COM_NFC ? c.dentro : c.entrados)}</b>lugares livres</div><div><b class="num">${c.recusas ?? "–"}</b>recusas</div><div><b class="num">${c.duplicados ?? "–"}</b>duplicados</div>`; }
 async function sincronizar() { if (!estado.fila.length || !navigator.onLine) return;
   const lote = estado.fila.slice(0, 100); const r = await rpc("fn_sincronizar_offline", { p_evento: estado.evento.id, p_itens: lote }, 30000);
   if (!r) return; const feitos = new Set(r.map((x) => x.local_id)); estado.fila = estado.fila.filter((x) => !feitos.has(x.local_id)); guardar(); actualizarLigacao();
@@ -489,6 +501,7 @@ async function sincronizar() { if (!estado.fila.length || !navigator.onLine) ret
 setInterval(() => { if (estado.evento && $("#ecraOp").offsetParent) { carregarContadores(); sincronizar(); actualizarSozinha(); } }, 20000);
 
 // ---------- arranque ----------
+if (!COM_NFC) document.querySelector('.abas button[data-aba="saida"]').classList.add("oculto");
 async function arranque() { actualizarLigacao(); const { data: { session } } = await sb.auth.getSession();
   if (!session) { if (estado.staff && estado.evento && estado.manifesto) { /* sem rede: continua com a lista local */ } ecra("ecraLogin"); return; }
   if (!estado.staff) { ecra("ecraPin"); return; } $("#staffNome").textContent = estado.staff.nome;
