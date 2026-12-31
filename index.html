@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bilhetes | Requinte Wine Restaurante</title>
-<meta name="description" content="Bilhetes para os eventos do Requinte Wine Restaurante no Clube Náutico da Beira. Reserve e pague mais tarde, ou pague já por transferência bancária.">
+<meta name="description" content="Bilhetes para os eventos do Requinte Wine Restaurante no Clube Náutico da Beira. À venda no restaurante Requinte e com vendedores autorizados.">
 <link rel="canonical" href="https://bilhetes.requinte.co.mz/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bilhetes para os eventos do Requinte">
-<meta property="og:description" content="Eventos no Clube Náutico da Beira. Reserve e pague mais tarde, ou pague já por transferência bancária.">
+<meta property="og:description" content="Eventos no Clube Náutico da Beira. À venda no restaurante Requinte e com vendedores autorizados.">
 <meta property="og:url" content="https://bilhetes.requinte.co.mz/">
 <meta property="og:image" content="https://bilhetes.requinte.co.mz/img/partilha-eventos.jpg">
 <meta property="og:image:width" content="1200">
@@ -156,6 +156,8 @@ a{color:inherit}
   .rodape-in{padding:32px 16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  .vendedores{list-style:none;margin:14px 0 0;padding:0;max-width:640px}.vendedores li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid rgba(128,128,128,.35)}.vendedores a{grid-column:2;grid-row:1/3;align-self:center;font-weight:700;white-space:nowrap}.vendedores span{font-size:.92em;opacity:.8}
+  .so-balcao{margin:14px 0 0;padding:12px 14px;border:1px solid currentColor;border-radius:8px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -213,6 +215,7 @@ a{color:inherit}
 </footer>
 
 <script src="config.js"></script>
+<script src="vendedores.js"></script>
 <script>
 (function () {
   "use strict";
@@ -269,9 +272,11 @@ a{color:inherit}
     var p = linhasPreco(e.precos);
     if (e.venda_online_ate && new Date(e.venda_online_ate) > new Date()) p.nota.push("Venda online até " + dataCurta(e.venda_online_ate) + ", às " + partes(e.venda_online_ate).hora + ".");
     p.nota = p.nota.join(" ");
+    var OC = window.ONDE_COMPRAR, fechada = OC && OC.fechada(e.venda_online_ate);
     var esgotado = e.estado === "esgotado" || Number(e.disponivel) <= 0;
     var aberto = (e.precos || []).some(function (t) { return t.venda_aberta; });
     var botao = esgotado ? "<span class=\"btn\" aria-disabled=\"true\">Esgotado</span>"
+      : aberto && fechada ? "<a class=\"btn\" href=\"comprar/?e=" + encodeURIComponent(e.slug) + "\">Onde comprar</a>"
       : aberto ? "<a class=\"btn\" href=\"comprar/?e=" + encodeURIComponent(e.slug) + "\">Comprar bilhetes</a>"
       : "<span class=\"btn\" aria-disabled=\"true\">Venda fechada</span>";
     var horas = e.portas_em && e.portas_em !== e.inicio_em
@@ -287,9 +292,26 @@ a{color:inherit}
       + (e.resumo ? "<p class=\"resumo\">" + esc(e.resumo) + "</p>" : "")
       + (p.html ? "<ul class=\"precos\">" + p.html + "</ul>" : "")
       + (p.nota ? "<p class=\"nota\">" + p.nota + "</p>" : "")
+      + (fechada && !esgotado ? "<p class=\"so-balcao\"><b>A venda online está suspensa.</b> " + OC.frase(e.slug) + "</p>" : "")
       + "<div class=\"accao\">" + botao + "</div>"
       + (est.apoio ? "<p class=\"apoio\"><span>Com o patrocínio de</span><img src=\"" + esc(est.apoio.logo) + "\" alt=\"" + esc(est.apoio.nome) + "\" loading=\"lazy\"></p>" : "")
       + "</div></article>";
+  }
+
+  // venda online suspensa em todos os eventos: a página deixa de explicar a compra online
+  function textosSuspensa(OC) {
+    $(".abertura p").textContent = "Os eventos realizam-se no Clube Náutico da Beira. A venda online está suspensa: neste momento, os bilhetes vendem-se só no restaurante Requinte ou com os vendedores autorizados.";
+    var info = $("#t-como").parentNode;
+    info.innerHTML = "<h2 id=\"t-como\">Onde comprar</h2>"
+      + "<p><b>No restaurante Requinte, no Clube Náutico da Beira:</b> bilhetes para os dois eventos.</p>"
+      + "<p><b>Com os vendedores autorizados:</b> bilhetes para o Réveillon na praia (rampa).</p>" + OC.lista();
+    var pag = $("#t-pag").parentNode;
+    pag.innerHTML = "<h2 id=\"t-pag\">Pagamento</h2><p>O pagamento faz-se no momento da compra, no restaurante Requinte ou com o vendedor autorizado.</p>"
+      + "<p>Se já fez uma transferência e ainda não recebeu o bilhete, ligue para o <a href=\"tel:+258846262054\">84 626 2054</a>. O bilhete só é emitido depois de o valor entrar na nossa conta.</p>";
+    Array.prototype.forEach.call(document.querySelectorAll(".perguntas details"), function (d) {
+      if (/reservar agora|para outras pessoas/i.test(d.querySelector("summary").textContent)) d.remove();
+      else if (/Fiz a transferência/i.test(d.querySelector("summary").textContent)) d.querySelector("p").textContent = "O bilhete só é emitido depois de o valor entrar na nossa conta. Ligue para o 84 626 2054 e indique a referência da reserva.";
+    });
   }
 
   function mostrar(lista) {
@@ -300,6 +322,7 @@ a{color:inherit}
     }
     estado.classList.add("oculto");
     caixa.innerHTML = lista.map(painel).join("");
+    if (window.ONDE_COMPRAR && lista.every(function (e) { return window.ONDE_COMPRAR.fechada(e.venda_online_ate); })) textosSuspensa(window.ONDE_COMPRAR);
     // Dois eventos na mesma noite: selo sobre a junção dos painéis
     if (lista.length >= 2 && partes(lista[0].inicio_em).chave === partes(lista[1].inicio_em).chave) {
       var p0 = partes(lista[0].inicio_em);
